@@ -60,6 +60,7 @@ struct VoiceDeliveryReadinessTests {
         }
 
         #expect(checks().audioDelivery == .pending)
+        #expect(checks().virtualMicRead == .pending)
         #expect(!checks().canContinue)
 
         delivery.outputAtObservation.pendingBuffers = 0
@@ -67,10 +68,12 @@ struct VoiceDeliveryReadinessTests {
         delivery.outputAtObservation.counters.playedSamples = delivery.receivedSamples
         voiceAttempt.audioDelivery = delivery
         #expect(checks().audioDelivery == .delivered)
+        #expect(checks().virtualMicRead == .read)
         #expect(!checks().recognitionVerified)
 
         voiceAttempt.audioDelivery.enqueueFailures = 2
         #expect(checks().audioDelivery == .interrupted)
+        #expect(checks().virtualMicRead == .pending)
         #expect(!checks().canContinue)
         #expect(OnboardingView.voiceTestStatusKey(
             toolReady: true, manualInput: false, result: voiceAttempt.result,
@@ -159,7 +162,8 @@ struct VoiceDeliveryReadinessTests {
         #expect(value.result == .outputNotReady)
         #expect(terminal(value, final: true) == .audioDeliveryFailed)
 
-        // Active session with no recording client must report noInputClient instead of delivered.
+        // Active session with no recording client reports noInputClient as an optional warning,
+        // never failing as audioDeliveryFailed whether or not text appeared.
         value.outputAtObservation.driverTelemetry = BuddyMicrophoneTelemetry(
             sessionToken: 7,
             acceptedFrames: 0,
@@ -170,7 +174,8 @@ struct VoiceDeliveryReadinessTests {
             readerActive: false
         )
         #expect(value.result == .noInputClient)
-        #expect(terminal(value, final: true) == .audioDeliveryFailed)
+        #expect(terminal(value, final: true, transcriptionAppeared: false) == .externalToolNoCommit)
+        #expect(terminal(value, final: true, transcriptionAppeared: true) == .passed)
 
         // Dropped frames with zero accepted frames must fail immediately as playbackInterrupted.
         value.outputAtObservation.driverTelemetry = BuddyMicrophoneTelemetry(
@@ -224,7 +229,8 @@ struct VoiceDeliveryReadinessTests {
             readerActive: false
         )
         #expect(value.result == .noInputClient)
-        #expect(terminal(value, final: true) == .audioDeliveryFailed)
+        #expect(terminal(value, final: true, transcriptionAppeared: false) == .externalToolNoCommit)
+        #expect(terminal(value, final: true, transcriptionAppeared: true) == .passed)
 
         // Utterance 2 dropped all frames while acceptedFrames remained unchanged from Utterance 1.
         value.outputAtObservation.driverTelemetry = BuddyMicrophoneTelemetry(
@@ -294,6 +300,114 @@ struct VoiceDeliveryReadinessTests {
         #expect(terminal(value, final: true) == .passed)
     }
 
+    @Test @MainActor func noInputClientSurvivesIdleTeardownAndStaysNonBlockingWithTranscript() {
+        var value = attempt()
+        value.outputAtObservation.pendingBuffers = 0
+        value.outputAtObservation.pendingSamples = 0
+        value.outputAtObservation.counters.playedSamples = value.receivedSamples
+        value.outputAtObservation.driverTelemetry = BuddyMicrophoneTelemetry(
+            sessionToken: 9,
+            acceptedFrames: 0,
+            consumedFrames: 0,
+            droppedFrames: 0,
+            unheardFrames: 22_560,
+            sessionActive: true,
+            readerActive: false
+        )
+        let observed = value.outputAtObservation
+        #expect(value.result == .noInputClient)
+        #expect(value.result.preservesObservationAcrossIdleTeardown)
+
+        // Idle teardown snapshot (engineRunning=false, playerPlaying=false, sessionActive=false)
+        // must not overwrite noInputClient to outputNotReady.
+        value.observeOutput(VirtualAudioOutputDiagnosticSnapshot(counters: observed.counters))
+        #expect(value.outputAtObservation == observed)
+        #expect(value.result == .noInputClient)
+
+        // Preserved by BridgeAppModel across idle teardown and reset on the next session.
+        let model = BridgeAppModel(settings: AppSettings(defaults: EphemeralUserDefaults()))
+        model.voiceSession.voiceAudioDeliveryDiagnostic = value
+        model.preserveCompletedVoiceAudioDelivery()
+        #expect(model.voiceAudioDeliveryDiagnosticSnapshot().result == .noInputClient)
+        model.beginVoiceSessionIfNeeded()
+        #expect(model.voiceAudioDeliveryDiagnosticSnapshot().result == .receiving)
+
+        // Even without text, noInputClient is never a blocking audioDeliveryFailed;
+        // it satisfies audio delivery so non-text tools can confirm and text tools fall through normally.
+        #expect(terminal(value, final: true, transcriptionAppeared: false) == .externalToolNoCommit)
+        #expect(FirstUseVoiceAttemptPolicy.terminalResultAfterSession(
+            manualInputObserved: false,
+            samplesReceived: true,
+            transcriptionAppeared: false,
+            triggerReady: false,
+            focusReadyAtDeadline: false,
+            audioDeliveryResult: .noInputClient,
+            finalObservation: true,
+            nonTextResponseConfirmed: true
+        ) == .passed)
+
+        let awaitingAttempt = FirstUseVoiceAttemptDiagnostic(
+            phase: .awaitingTranscript,
+            audioDelivery: value,
+            result: .none
+        )
+        let awaitingChecks = OnboardingVoiceTestChecks(
+            recordingCompleted: true,
+            samplesReceived: true,
+            attempt: awaitingAttempt,
+            responseObserved: false,
+            voiceToolReady: true,
+            trialActive: true,
+            runtimePermissionFailure: nil
+        )
+        #expect(awaitingChecks.audioDelivery == .delivered)
+        #expect(awaitingChecks.virtualMicRead == .notRead)
+
+        // Late transcript recovers an externalToolNoCommit attempt with noInputClient,
+        // whereas real playbackInterrupted cannot recover.
+        #expect(FirstUseVoiceAttemptPolicy.canRecoverLateTranscript(
+            phase: .failed,
+            previousResult: .externalToolNoCommit,
+            voiceSessionEnded: true,
+            samplesReceived: true,
+            manualInputObserved: false,
+            transcriptionAppeared: true,
+            audioDeliveryResult: .noInputClient,
+            elapsedSinceWaitStartSeconds: 2
+        ))
+        #expect(!FirstUseVoiceAttemptPolicy.canRecoverLateTranscript(
+            phase: .failed,
+            previousResult: .audioDeliveryFailed,
+            voiceSessionEnded: true,
+            samplesReceived: true,
+            manualInputObserved: false,
+            transcriptionAppeared: true,
+            audioDeliveryResult: .playbackInterrupted,
+            elapsedSinceWaitStartSeconds: 2
+        ))
+
+        // When text appears (or non-text confirmation is checked), noInputClient passes without blocking Continue.
+        #expect(terminal(value, final: true, transcriptionAppeared: true) == .passed)
+        let passedAttempt = FirstUseVoiceAttemptDiagnostic(
+            phase: .passed,
+            audioDelivery: value,
+            result: .passed
+        )
+        let checks = OnboardingVoiceTestChecks(
+            recordingCompleted: true,
+            samplesReceived: true,
+            attempt: passedAttempt,
+            responseObserved: true,
+            voiceToolReady: true,
+            trialActive: true,
+            runtimePermissionFailure: nil
+        )
+        #expect(checks.audioDelivery == .delivered)
+        #expect(checks.virtualMicRead == .notRead)
+        #expect(checks.recognitionVerified)
+        #expect(checks.canContinue)
+    }
+
     @Test(arguments: ["pending", "interrupted", "wrong_route"])
     func idleTeardownCannotConvertUnverifiedDeliveryToSuccess(failure: String) {
         var value = attempt()
@@ -319,9 +433,13 @@ struct VoiceDeliveryReadinessTests {
         #expect(model.voiceAudioDeliveryDiagnosticSnapshot().receivedSamples == 0)
     }
 
-    private func terminal(_ value: VoiceAudioDeliveryDiagnostic, final: Bool) -> FirstUseVoiceAttemptResult {
+    private func terminal(
+        _ value: VoiceAudioDeliveryDiagnostic,
+        final: Bool,
+        transcriptionAppeared: Bool = true
+    ) -> FirstUseVoiceAttemptResult {
         FirstUseVoiceAttemptPolicy.terminalResultAfterSession(manualInputObserved: false,
-            samplesReceived: true, transcriptionAppeared: true, triggerReady: true,
+            samplesReceived: true, transcriptionAppeared: transcriptionAppeared, triggerReady: true,
             focusReadyAtDeadline: true, audioDeliveryResult: value.result, finalObservation: final)
     }
 

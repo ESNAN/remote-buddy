@@ -466,8 +466,8 @@ extension OnboardingView {
         return true
     }
 
-    private func recoveryTitleKey(for failure: FirstUseFailureReason) -> String {
-        if failure == .voiceAudioDeliveryFailed, voiceTestChecks.audioDelivery == .interrupted {
+    func recoveryTitleKey(for failure: FirstUseFailureReason) -> String {
+        if failure == .voiceAudioDeliveryFailed && voiceTestChecks.audioDelivery == .interrupted {
             return "onboarding.voice_test.audio_interrupted"
         }
         if failure == .voiceSessionNotEnded,
@@ -481,7 +481,7 @@ extension OnboardingView {
         model.canRelaunchApplication && interactionProbe == nil
     }
 
-    private func recoveryActionKey(for failure: FirstUseFailureReason) -> String {
+    func recoveryActionKey(for failure: FirstUseFailureReason) -> String {
         if failure == .permissionDesynced || failure == .postEventAccessRestricted {
             return "permission.desync.action.open_settings"
         }

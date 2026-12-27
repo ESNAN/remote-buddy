@@ -58,6 +58,25 @@ enum VoiceAudioDeliveryResult: String, Equatable {
             return false
         }
     }
+
+    /// Terminal delivery verdicts confirmed by playback/driver evidence that must
+    /// survive normal post-utterance idle teardown without degrading into `output_not_ready`.
+    var preservesObservationAcrossIdleTeardown: Bool {
+        switch self {
+        case .deliveredToSelectedDevice, .noInputClient, .playbackInterrupted, .enqueueFailed:
+            return true
+        case .unavailable, .receiving, .noSamples, .outputNotReady, .routeMismatch, .playbackPending,
+             .playbackIncomplete:
+            return false
+        }
+    }
+
+    /// In onboarding, `no_input_client` is an optional, non-blocking warning rather
+    /// than a delivery failure: recommended auto-mic setups may capture via the Mac
+    /// mic, and non-text tools do not insert text into the test field.
+    var satisfiesOnboardingDelivery: Bool {
+        self == .deliveredToSelectedDevice || self == .noInputClient
+    }
 }
 
 struct VoiceAudioDeliveryDiagnostic: Equatable {
@@ -101,9 +120,10 @@ struct VoiceAudioDeliveryDiagnostic: Equatable {
     }
 
     mutating func observeOutput(_ snapshot: VirtualAudioOutputDiagnosticSnapshot) {
-        // A fully delivered, ended session is historical evidence. Normal idle
-        // teardown must not replace its verified route with an absent engine.
-        guard result != .deliveredToSelectedDevice else { return }
+        // A confirmed terminal delivery verdict (delivered, no input client, or
+        // confirmed playback/enqueue failure) is historical evidence for this
+        // utterance. Normal idle teardown must not replace it with an absent engine.
+        guard !result.preservesObservationAcrossIdleTeardown else { return }
         outputAtObservation = snapshot
     }
 }

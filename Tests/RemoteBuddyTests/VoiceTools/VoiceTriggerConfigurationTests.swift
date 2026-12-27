@@ -431,6 +431,30 @@ struct VoiceTriggerConfigurationTests {
         #expect(key(started: true, samples: true, ended: true, result: .audioDeliveryFailed) == "onboarding.recovery.voice.audio_delivery_failed.title")
     }
 
+    @Test @MainActor func noInputClientWarningStringsRenderInBothLanguages() throws {
+        try withSettings { settings, _ in
+            let zhSettings = AppSettings(defaults: EphemeralUserDefaults())
+            zhSettings.applicationLanguage = .simplifiedChinese
+            let zhLoc = LocalizationStore(settings: zhSettings, resourceBundle: RemoteBuddyResourceBundle.mainOrDevelopment)
+            let enSettings = AppSettings(defaults: EphemeralUserDefaults())
+            enSettings.applicationLanguage = .english
+            let enLoc = LocalizationStore(settings: enSettings, resourceBundle: RemoteBuddyResourceBundle.mainOrDevelopment)
+
+            for (loc, toolName) in [(zhLoc, "豆包输入法"), (enLoc, "Doubao")] {
+                let warnTitle = loc.text("onboarding.voice_test.no_input_client.warning.title")
+                #expect(!warnTitle.isEmpty && warnTitle != "onboarding.voice_test.no_input_client.warning.title")
+                let warnDetail = LocalizedMessage(
+                    "onboarding.voice_test.no_input_client.warning.detail",
+                    arguments: [toolName, "Remote Buddy Mic"]
+                ).text(using: loc)
+                #expect(warnDetail.contains(toolName))
+                #expect(warnDetail.contains("Remote Buddy Mic"))
+                #expect(!warnDetail.contains("%1$@") && !warnDetail.contains("%2$@") && !warnDetail.contains("%@"))
+            }
+            _ = settings
+        }
+    }
+
     @Test @MainActor func externalToolNoCommitRecoveryDetailDynamicallyReflectsConfiguredShortcutAndTool() throws {
         try withSettings { settings, _ in
             let view = OnboardingView(model: BridgeAppModel(settings: settings, initialAudioDevices: []))
