@@ -204,7 +204,20 @@
 "shortcut_sequence.help" = "Choose two shortcuts. Step 1 is fully released before Step 2 runs, with an optional delay in between.";
 "action.open_custom_application" = "Open Custom App";
 "action.open_url" = "Open URL / URL Scheme";
-"action.toggle_temporary_voice_shortcut" = "Temporarily Switch Voice Shortcut";
+"action.cycle_voice_input_mode" = "Cycle Voice Integration Modes";
+"voice_mode.name" = "Voice integration mode name";
+"voice_mode.edit_name" = "Edit Voice Integration Mode Name";
+"voice_mode.name_detail" = "Choose a name such as “Translation”. Leave it blank to use the default (%1$@).";
+"voice_mode.title" = "Voice Integration Modes";
+"voice_mode.add" = "Add Mode";
+"voice_mode.edit" = "Edit in Guide";
+"voice_mode.activate" = "Activate";
+"voice_mode.remove_title" = "Delete this voice integration mode?";
+"voice_mode.remove_detail" = "This removes “%@”. If it is active, the next mode becomes active (or the first mode if you remove the last one).";
+"voice_mode.empty" = "Use the guide to set up and test your first voice integration mode.";
+"voice_mode.hint" = "Assign Cycle Voice Integration Modes in Button Mapping. The selected mode stays active.";
+"voice_mode.need_more" = "Add a second voice integration mode in Input Integration first.";
+"voice_mode.switched" = "Switched to %@";
 "open_url.input_title" = "Target URL or URL Scheme";
 "open_url.placeholder" = "https://example.com or shortcuts://run-shortcut?name=MyShortcut";
 "open_url.help" = "Supports web URLs (https://) and app schemes such as shortcuts://run-shortcut?name=..., letting you run Apple Shortcuts for safe multi-step workflows.";
@@ -860,8 +873,6 @@
 "settings.integration.supported_tools" = "Supported Voice Tools";
 "settings.integration.active_badge" = "Current";
 "settings.integration.shortcut_title" = "Integration Settings";
-"settings.integration.temporary_voice_shortcut" = "Temporary shortcut: %@";
-"voice_shortcut.switched" = "Voice shortcut: %@";
 "settings.integration.bypass_switch_title" = "“Global Shortcut” Enabled";
 "settings.integration.bypass_switch_detail" = "When enabled, Remote Buddy will no longer proactively switch macOS input sources, avoiding focus loss in apps like Antigravity. Please ensure global voice shortcut is enabled in input method settings.";
 "settings.integration.bypass_switch_title.weixin" = "“Global Shortcut” Enabled";
@@ -1188,6 +1199,7 @@
 "onboarding.guide.viewed" = "Viewed";
 "onboarding.summary.detail" = "Review this configuration, then click Open Remote Buddy to finish.";
 "onboarding.summary.remote" = "Remote";
+"onboarding.summary.integration_mode" = "Voice integration mode";
 "onboarding.summary.remote_missing" = "No remote selected";
 "onboarding.summary.buttons" = "Button detection";
 "onboarding.summary.passed" = "Passed";
@@ -1208,7 +1220,6 @@
 "shortcut.keyboard.choose" = "Choose Shortcut…";
 
 "voice.keyboard.fn_replaced" = "Fn is standalone only. This selection replaced the previously selected keys.";
-"voice.keyboard.matches_base_voice" = "This matches your base voice shortcut. A temporary switch to the same shortcut has no effect, so choose a different key.";
 
 "onboarding.voice_tool.use_fn" = "Use Fn/Globe";
 
@@ -1515,9 +1526,9 @@
 "settings.general.tips.avoid_fn_shortcut.title" = "Prefer Key Combinations Over Fn for Voice";
 "settings.general.tips.avoid_fn_shortcut.summary" = "For third-party voice tools, use a combo like Ctrl+Shift+R instead of Fn/Globe to avoid conflicts with macOS Dictation, the emoji picker, or other apps.";
 "settings.general.tips.switch_wetype_doubao.title" = "Switch Between WeType and Doubao with One Key";
-"settings.general.tips.switch_wetype_doubao.summary" = "Assign a regular button to Temporarily Switch Voice Shortcut to toggle quickly between different voice tools like WeType and Doubao.";
-"settings.general.tips.chatterfly_multi_mode.title" = "Control All 3 Chatterfly Modes with Two Keys";
-"settings.general.tips.chatterfly_multi_mode.summary" = "Use primary/secondary voice shortcut switching on two spare buttons to jump freely between Chatterfly’s Voice Input, Command Mode, and Translation Mode.";
+"settings.general.tips.switch_wetype_doubao.summary" = "Add voice integration modes with the Input Integration guide, then assign Cycle Voice Integration Modes to a regular button. Each press selects the next mode.";
+"settings.general.tips.chatterfly_multi_mode.title" = "Cycle All 3 Chatterfly Modes with One Key";
+"settings.general.tips.chatterfly_multi_mode.summary" = "Add three voice integration modes for Chatterfly’s Voice Input, Command Mode, and Translation Mode in Input Integration, then assign Cycle Voice Integration Modes to one regular button.";
 "settings.general.tips.other_voice_apps.title" = "Trigger Siri & Standalone Recorders Too";
 "settings.general.tips.other_voice_apps.summary" = "Choose “Other Voice App” in Input Method Integration to use your remote with Siri, voice assistants, or standalone recorders that don’t type into text fields.";
 "settings.general.tips.custom_override_builtin_integration.title" = "Override Any Built-In App Integration";
