@@ -774,23 +774,27 @@ struct VoiceInputActivationTests {
         #expect(resumed.voiceInputModes.entries.count == 2)
     }
 
-    @Test func threeModesPersistAndDeletePreservesOrAdvancesSelection() throws {
+    @Test func fiveModesPersistAndDeletePreservesOrAdvancesSelection() throws {
         let (model, defaults) = makeModel()
         let settings = model.settings
         try finishMode(settings, tool: .weixin)
         settings.bypassInputSourceSwitching = true
         try addMode(settings, tool: .doubao, shortcut: .rightOption)
         try addMode(settings, tool: .macosDictation)
+        try addMode(settings, tool: .weixin)
+        try addMode(settings, tool: .doubao, shortcut: .suggestedShortcut)
         #expect(!settings.voiceInputModes.canAdd)
-        SettingsPageBehavior.beginIntegrationSetup(tool: .unselected, settings: settings, voiceModeIndex: 3)
+        SettingsPageBehavior.beginIntegrationSetup(tool: .unselected, settings: settings, voiceModeIndex: 5)
         #expect(settings.isOnboardingComplete)
-        #expect(settings.voiceInputModes.entries.count == 3)
+        #expect(settings.voiceInputModes.entries.count == 5)
         settings.selectVoiceInputMode(1)
         #expect(settings.onboardingVoiceTool == .doubao)
         #expect(!settings.bypassInputSourceSwitching)
         let restored = AppSettings(defaults: defaults)
         #expect(restored.voiceInputModes == settings.voiceInputModes)
         #expect(restored.effectiveVoiceKeyMode == .rightOption)
+        restored.removeVoiceInputMode(at: 4)
+        restored.removeVoiceInputMode(at: 3)
         restored.removeVoiceInputMode(at: 0)
         #expect(restored.voiceInputModes.activeIndex == 0)
         #expect(restored.onboardingVoiceTool == .doubao)
@@ -841,18 +845,101 @@ struct VoiceInputActivationTests {
         model.isStreaming = true
         model.switchVoiceInputMode(to: 1)
         model.endVoiceSessionIfNeeded(flushAudio: false, applyPendingMappings: {})
-        #expect(model.actionFeedbackCenter.presentation?.title.contains("豆包翻译") == true)
+        #expect(model.actionFeedbackCenter.presentation?.title == "已切换到 豆包翻译")
+        let translation = ConfiguredButtonAction(action: .selectVoiceMode, shortcut: nil, voiceModeIndex: 1)
+        #expect(model.performExternalConfiguredAction(translation))
+        #expect(model.actionFeedbackCenter.presentation?.title == "当前已是「豆包翻译」")
         #expect(AppSettings(defaults: defaults).effectiveVoiceKeyMode == .rightOption)
         model.isStreaming = true
         #expect(model.performExternalConfiguredAction(.init(action: .cycleVoiceInputMode, shortcut: nil)))
         model.endVoiceSessionIfNeeded(flushAudio: false, applyPendingMappings: {})
         #expect(model.actionFeedbackCenter.presentation?.title.contains("豆包听写") == true)
         #expect(settings.effectiveVoiceKeyMode == .suggestedShortcut)
+        model.isStreaming = true
+        model.switchVoiceInputMode(to: 1)
+        model.switchVoiceInputMode(to: 0)
+        #expect(model.actionFeedbackCenter.presentation?.title == "当前已是「豆包听写」")
+        #expect(model.pendingVoiceModeChange == nil)
+        var refreshes = 0
+        model.endVoiceSessionIfNeeded(flushAudio: false, applyPendingMappings: { refreshes += 1 })
+        #expect(refreshes == 0)
+        #expect(settings.voiceInputModes.activeIndex == 0)
         SettingsPageBehavior.beginIntegrationSetup(tool: .doubao, settings: settings, voiceModeIndex: 1)
         #expect(settings.draftVoiceModeName == "豆包翻译")
         settings.draftVoiceModeName = "取消修改"
         settings.dismissOnboarding()
         #expect(settings.voiceInputModes.entries[1].name == "豆包翻译")
+    }
+
+    @Test func directMappingPersistsAndUsesCurrentNameInSearch() throws {
+        let (model, defaults) = makeModel()
+        let settings = model.settings
+        let id = settings.registerBluetoothRemote(identifier: UUID(), model: .chromecastVoiceRemote)
+        settings.selectRemoteProfile(id)
+        settings.draftVoiceModeName = "豆包翻译"
+        try finishMode(settings, tool: .doubao, shortcut: .rightOption)
+        try addMode(settings, tool: .weixin)
+        try addMode(settings, tool: .macosDictation)
+        let gestures: [ButtonTrigger] = [.singleClick, .doubleClick, .longPress]
+        for (index, trigger) in gestures.enumerated() {
+            let target = ShortcutEditingTarget(button: .home, trigger: trigger)
+            let original = settings.configuredAction(for: .home, trigger: trigger, profileID: id, applicationScope: .disabled)
+            var draft = MappingDraft(profileID: id, bundleID: nil, target: target,
+                                     original: original, action: .selectVoiceMode)
+            #expect(!draft.apply(to: settings, bundleID: nil, target: target))
+            draft.value.voiceModeIndex = 4
+            #expect(!draft.apply(to: settings, bundleID: nil, target: target))
+            draft.value.voiceModeIndex = index
+            #expect(draft.apply(to: settings, bundleID: nil, target: target))
+        }
+        let restored = AppSettings(defaults: defaults)
+        for (index, trigger) in gestures.enumerated() {
+            let saved = restored.configuredAction(for: .home, trigger: trigger, profileID: id, applicationScope: .disabled)
+            #expect(saved.action == .selectVoiceMode)
+            #expect(saved.voiceModeIndex == index)
+        }
+        let localization = LocalizationStore(settings: restored)
+        localization.select(.simplifiedChinese)
+        #expect(ButtonAction.selectVoiceMode.displayName(using: localization) == "切换到指定语音集成模式")
+        #expect(localization.voiceModeActionName(at: 0) == "切换到模式 1 · 豆包翻译")
+        #expect(MappingActionFilter.matches(.selectVoiceMode, query: "翻译", using: localization))
+        localization.select(.english)
+        #expect(localization.voiceModeActionName(at: 4) == "Switch to Mode 5 · Unavailable")
+    }
+
+    @Test func directVoiceActionUsesExistingPositionsAndSharesPendingSelection() throws {
+        let (model, defaults) = makeModel()
+        let settings = model.settings
+        settings.hideAllActionFeedback = true
+        let fifth = ConfiguredButtonAction(action: .selectVoiceMode, shortcut: nil, voiceModeIndex: 4)
+        let first = ConfiguredButtonAction(action: .selectVoiceMode, shortcut: nil, voiceModeIndex: 0)
+        let cycle = ConfiguredButtonAction(action: .cycleVoiceInputMode, shortcut: nil)
+        for count in 0...5 {
+            let choices = ButtonAction.pickerActions(
+                installedBundleIdentifiers: [], current: .disabled, voiceModeCount: count
+            )
+            #expect(choices.filter { $0 == .selectVoiceMode }.count == (count == 0 ? 0 : 1))
+        }
+        try finishMode(settings, tool: .weixin)
+        for _ in 1..<5 { try addMode(settings, tool: .doubao, shortcut: .rightOption) }
+        model.started = true
+        defer { model.started = false }
+        model.isStreaming = true
+        #expect(model.performExternalConfiguredAction(fifth))
+        #expect(settings.voiceInputModes.activeIndex == 0)
+        #expect(model.performExternalConfiguredAction(cycle))
+        #expect(model.pendingVoiceModeChange == nil)
+        #expect(model.performExternalConfiguredAction(fifth))
+        model.endVoiceSessionIfNeeded(flushAudio: false, applyPendingMappings: {})
+        #expect(AppSettings(defaults: defaults).voiceInputModes.activeIndex == 4)
+        #expect(model.performExternalConfiguredAction(fifth))
+        #expect(settings.voiceInputModes.activeIndex == 4)
+        model.isStreaming = true
+        #expect(model.performExternalConfiguredAction(first))
+        model.endVoiceSessionIfNeeded(flushAudio: false, applyPendingMappings: {})
+        settings.removeVoiceInputMode(at: 4)
+        #expect(!model.performExternalConfiguredAction(fifth))
+        #expect(settings.voiceInputModes.activeIndex == 0)
     }
 
     @Test func cycleActionWaitsForReleaseAndUsesLastRequestedMode() throws {

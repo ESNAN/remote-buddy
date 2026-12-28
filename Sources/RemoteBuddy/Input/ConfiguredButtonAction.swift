@@ -51,6 +51,7 @@ struct ConfiguredButtonAction: Codable, Equatable {
     var applicationProfileID: UUID?
     var urlString: String?
     var phraseText: String?
+    var voiceModeIndex: Int?
 
     private enum CodingKeys: String, CodingKey {
         case action
@@ -61,6 +62,7 @@ struct ConfiguredButtonAction: Codable, Equatable {
         case applicationProfileID
         case urlString
         case phraseText
+        case voiceModeIndex
     }
 
     var storedShortcutDeliveryMode: ShortcutDeliveryMode? {
@@ -88,7 +90,8 @@ struct ConfiguredButtonAction: Codable, Equatable {
         shortcutDeliveryMode: ShortcutDeliveryMode? = nil,
         applicationProfileID: UUID? = nil,
         urlString: String? = nil,
-        phraseText: String? = nil
+        phraseText: String? = nil,
+        voiceModeIndex: Int? = nil
     ) {
         self.action = action
         self.shortcut = shortcut
@@ -101,6 +104,7 @@ struct ConfiguredButtonAction: Codable, Equatable {
         self.applicationProfileID = applicationProfileID
         self.urlString = urlString
         self.phraseText = phraseText
+        self.voiceModeIndex = voiceModeIndex
         self.shortcutDeliveryMode = storedShortcutDeliveryMode
     }
 
@@ -116,7 +120,8 @@ struct ConfiguredButtonAction: Codable, Equatable {
             shortcutDeliveryMode: values.decodeIfPresent(ShortcutDeliveryMode.self, forKey: .shortcutDeliveryMode),
             applicationProfileID: values.decodeIfPresent(UUID.self, forKey: .applicationProfileID),
             urlString: values.decodeIfPresent(String.self, forKey: .urlString),
-            phraseText: values.decodeIfPresent(String.self, forKey: .phraseText)
+            phraseText: values.decodeIfPresent(String.self, forKey: .phraseText),
+            voiceModeIndex: values.decodeIfPresent(Int.self, forKey: .voiceModeIndex)
         )
     }
 
@@ -140,7 +145,8 @@ struct ConfiguredButtonAction: Codable, Equatable {
             shortcutDeliveryMode: storedShortcutDeliveryMode,
             applicationProfileID: action == .openCustomApplication ? applicationProfileID : nil,
             urlString: action == .openURL ? CustomActionURLPolicy.normalizedInput(urlString) : nil,
-            phraseText: action == .textSnippet ? DirectPhrasePolicy.normalizedInput(phraseText) : nil
+            phraseText: action == .textSnippet ? DirectPhrasePolicy.normalizedInput(phraseText) : nil,
+            voiceModeIndex: action == .selectVoiceMode ? voiceModeIndex : nil
         )
     }
 }
@@ -409,8 +415,12 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     case customShortcutSequence
     case openURL
     case cycleVoiceInputMode = "toggleTemporaryVoiceShortcut"
+    case selectVoiceMode
     case repeatSingleClick
     case directPassthrough = "direct_passthrough"
+
+    var changesVoiceMode: Bool { self == .cycleVoiceInputMode || self == .selectVoiceMode }
+    var preventsHoldRepeat: Bool { self == .customShortcutSequence || changesVoiceMode }
 
     var id: String { rawValue }
 
@@ -469,6 +479,7 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
         case .customShortcutSequence: return localization.text("action.custom_shortcut_sequence")
         case .openURL: return localization.text("action.open_url")
         case .cycleVoiceInputMode: return localization.text("action.cycle_voice_input_mode")
+        case .selectVoiceMode: return localization.text("action.select_voice_input_mode")
         case .openCustomApplication: return localization.text("action.open_custom_application")
         case .openCommonPhrases: return localization.text("action.open_common_phrases")
         case .textSnippet: return localization.text("action.text_snippet")
@@ -580,6 +591,7 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     }
 
     var category: ButtonActionCategory {
+        if changesVoiceMode { return .custom }
         if presetApplication != nil { return .applications }
         switch self {
         case .directPassthrough:
@@ -599,7 +611,7 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
             return .commonPhrases
         case .openCustomApplication:
             return .applications
-        case .customShortcut, .customShortcutSequence, .openURL, .cycleVoiceInputMode, .repeatSingleClick:
+        case .customShortcut, .customShortcutSequence, .openURL, .repeatSingleClick:
             return .custom
         default:
             preconditionFailure("Unhandled non-preset ButtonAction category: \(self)")
@@ -618,9 +630,11 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
         installedBundleIdentifiers: Set<String>,
         current: ButtonAction,
         button: RemoteButton? = nil,
-        trigger: ButtonTrigger? = nil
+        trigger: ButtonTrigger? = nil,
+        voiceModeCount: Int = 0
     ) -> [ButtonAction] {
         let actions = allCases.filter { action in
+            if action == .selectVoiceMode { return voiceModeCount > 0 || action == current }
             if action == .directPassthrough {
                 guard let button, button.supportsDirectPassthrough, trigger == nil || trigger == .singleClick else {
                     return action == current
