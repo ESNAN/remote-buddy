@@ -221,8 +221,10 @@
 "voice_mode.remove_detail" = "将删除「%@」。如果它正在使用，将自动启用下一项（删除最后一项时回到第一项）。";
 "voice_mode.empty" = "通过向导设置第一种语音集成模式，完成试说后即可使用。";
 "voice_mode.hint" = "可在「按键映射」中设置循环切换，或按序号直接切换到指定模式。";
-"voice_mode.hint.mapped_prefix" = "当前切换按键：";
-"voice_mode.hint.mapped_suffix" = "切换后持续生效。";
+"voice_mode.shortcuts" = "模式切换按键";
+"voice_mode.shortcuts.open" = "前往按键映射";
+"voice_mode.shortcuts.cycle" = "循环切换";
+"voice_mode.shortcuts.apps" = "应用专属映射";
 "voice_mode.need_more" = "请先在「输入法集成」中添加第二个语音集成模式。";
 "voice_mode.already_active" = "当前已是「%@」";
 "voice_mode.switched" = "已切换到 %@";
@@ -1549,7 +1551,7 @@
 "settings.general.tips.g9n9n_browser_presets.title" = "G9N9N 已内置 Safari 和 Chrome 专属映射";
 "settings.general.tips.g9n9n_browser_presets.summary" = "连接 G9N9N 后无需额外配置，在 Safari 与 Chrome 中即可直接用遥控器上下滚动网页、刷新（⌘R），长按信源键关闭标签页（⌘W）。";
 "settings.general.tips.direct_passthrough.title" = "通过按键直通实现长按倍速播放";
-"settings.general.tips.direct_passthrough.summary" = "将方向键或 OK 键（直通空格）设为「原样透传」，模拟完整的按下与松开事件，在 B 站、YouTube 等播放器中长按即可 2 倍速播放。";
+"settings.general.tips.direct_passthrough.summary" = "将方向键或确定键（直通空格）设为「按键直通」，模拟完整的按下与松开事件，在 B 站、YouTube 等播放器中长按即可 2 倍速播放。";
 "settings.general.tips.url_scheme_shortcuts.title" = "一键运行 macOS 快捷指令与 URL Scheme";
 "settings.general.tips.url_scheme_shortcuts.summary" = "在「打开网址 / URL Scheme」中直接填写快捷指令名称，遥控搭子会自动生成并编码 shortcuts:// 链接，无需手写编码即可一键触发多步流程。";
 "settings.general.tips.detect_new_remote.title" = "为暂未支持的遥控器采集硬件信息";
