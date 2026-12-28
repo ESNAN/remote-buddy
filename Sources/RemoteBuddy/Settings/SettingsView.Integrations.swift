@@ -16,10 +16,11 @@ extension SettingsView {
         } content: {
             VStack(alignment: .leading, spacing: 14) {
                 voiceInputModesPanel
+                Divider()
+                    .padding(.vertical, 6)
                 Text(localization.text("settings.integration.supported_tools"))
-                    .font(.headline)
-                    .padding(.top, 4)
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
+                    .font(AppTheme.sectionTitleFont)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                     ForEach(OnboardingVoiceToolVisibilityPolicy.tools) { tool in
                         integrationToolCard(tool)
                     }
@@ -40,9 +41,7 @@ extension SettingsView {
         let modes = settings.voiceInputModes
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Text(localization.text("voice_mode.title")).font(.headline)
-                Text("\(modes.entries.count) / \(VoiceInputModes.limit)")
-                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Text(localization.text("voice_mode.title")).font(AppTheme.sectionTitleFont)
                 Spacer()
                 Button {
                     SettingsPageBehavior.beginIntegrationSetup(
@@ -55,12 +54,21 @@ extension SettingsView {
                 .disabled(!modes.canAdd || model.isVoiceConfigurationBusy)
                 .accessibilityIdentifier("integration.add-mode")
             }
-            ForEach(modes.entries.indices, id: \.self) { index in
-                voiceInputModeRow(modes.entries[index], index: index, active: modes.activeIndex == index)
+            if !modes.entries.isEmpty {
+                GlassPanel {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(modes.entries.indices, id: \.self) { index in
+                            if index > 0 {
+                                Divider()
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 8)
+                            }
+                            voiceInputModeRow(modes.entries[index], index: index, active: modes.activeIndex == index)
+                        }
+                    }
+                }
             }
-            Text(localization.text(modes.entries.isEmpty ? "voice_mode.empty" : "voice_mode.hint"))
-                .font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            voiceInputModeFooterHint(isEmpty: modes.entries.isEmpty)
         }
         .alert(localization.text("voice_mode.remove_title"), isPresented: Binding(
             get: { voiceModeToDelete != nil },
@@ -81,13 +89,14 @@ extension SettingsView {
 
     private func voiceInputModeRow(_ mode: VoiceInputMode, index: Int, active: Bool) -> some View {
         let binding = mode.binding
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppTheme.nestedCornerRadius, style: .continuous)
         let accent = Color.accentColor
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Image(systemName: active ? "checkmark.circle.fill" : "\(index + 1).circle")
-                    .font(.system(size: 23, weight: .medium))
+                    .font(.system(size: 22, weight: .medium))
                     .foregroundStyle(active ? accent : Color.secondary)
+                    .frame(width: 24)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 9) {
@@ -104,6 +113,7 @@ extension SettingsView {
                                 .fixedSize()
                         }
                     }
+                    .frame(minHeight: 22)
                     HStack(spacing: 8) {
                         if !mode.name.isEmpty {
                             Label(VoiceInputMode.defaultName(
@@ -141,43 +151,71 @@ extension SettingsView {
             }
             .fixedSize(horizontal: false, vertical: true)
             .disabled(model.isVoiceConfigurationBusy)
-            if active, binding.tool.preferredInputSourceID != nil {
-                Divider()
-                Toggle(isOn: $settings.bypassInputSourceSwitching) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(bypassSwitchTitle).font(.system(size: 13, weight: .medium))
-                        Text(bypassSwitchDetail).font(.caption).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+            if binding.tool.preferredInputSourceID != nil {
+                VStack(alignment: .leading, spacing: 8) {
+                    Divider()
+                        .opacity(0.6)
+                    Toggle(isOn: Binding(
+                        get: { mode.bypassInputSourceSwitching },
+                        set: { settings.setBypassInputSourceSwitching($0, forVoiceModeAt: index) }
+                    )) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(bypassSwitchTitle(for: binding.tool)).font(.system(size: 13, weight: .medium))
+                            Text(bypassSwitchDetail(for: binding.tool)).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .toggleStyle(.switch)
+                    .disabled(model.isVoiceConfigurationBusy)
                 }
-                .toggleStyle(.switch)
-                .disabled(model.isVoiceConfigurationBusy)
+                .padding(.leading, 36)
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 13)
-        .background(active ? accent.opacity(0.09) : Color.primary.opacity(0.035), in: shape)
-        .overlay { shape.stroke(active ? accent : Color.primary.opacity(0.13), lineWidth: active ? 1.6 : 1) }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(active ? accent.opacity(0.08) : Color.clear, in: shape)
+    }
+
+    @ViewBuilder
+    private func voiceInputModeFooterHint(isEmpty: Bool) -> some View {
+        if isEmpty {
+            Text(localization.text("voice_mode.empty"))
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            let cycleBindings = settings.cycleVoiceInputModeBindings()
+            if cycleBindings.isEmpty {
+                Text(localization.text("voice_mode.hint"))
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VoiceModeHintWrapLayout(horizontalSpacing: 6, verticalSpacing: 6) {
+                    Text(localization.text("voice_mode.hint.mapped_prefix"))
+                        .font(.callout).foregroundStyle(.secondary)
+                    ForEach(cycleBindings, id: \.self) { binding in
+                        Text(binding.displayLabel(using: localization))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2.5)
+                            .background(Color.accentColor.opacity(0.12), in: Capsule())
+                            .fixedSize()
+                    }
+                    Text(localization.text("voice_mode.hint.mapped_suffix"))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("integration.cycle-mode-hint")
+            }
+        }
     }
 
     private func integrationToolCard(_ tool: OnboardingVoiceTool) -> some View {
-        let isSelected = settings.onboardingVoiceTool == tool
         let settingsLink = tool.descriptor.supplementalLink.flatMap { $0.showsInSettingsCard ? $0 : nil }
-        let activeSuccessAccent = AppTheme.successAccent(for: colorScheme)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(localization.text(tool.titleKey))
-                    .font(.headline)
-                Spacer(minLength: 0)
-                if isSelected {
-                    Text(localization.text("settings.integration.active_badge"))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(activeSuccessAccent)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(activeSuccessAccent.opacity(0.12), in: Capsule())
-                }
-            }
+        let cardShape = RoundedRectangle(cornerRadius: AppTheme.nestedCornerRadius, style: .continuous)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(localization.text(tool.titleKey))
+                .font(AppTheme.cardTitleFont)
             Text(localization.text(tool.detailKey))
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -189,33 +227,95 @@ extension SettingsView {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(16)
-        .background(
-            isSelected ? activeSuccessAccent.opacity(0.06) : Color.primary.opacity(0.03),
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-        )
+        .padding(13)
+        .background(Color.primary.opacity(0.025), in: cardShape)
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(
-                    isSelected ? activeSuccessAccent.opacity(0.55) : Color.primary.opacity(0.14),
-                    lineWidth: isSelected ? 1.5 : 1
-                )
+            cardShape.stroke(Color.primary.opacity(0.09), lineWidth: 1)
         }
         .accessibilityElement(children: settingsLink != nil ? .contain : .combine)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private var bypassSwitchTitle: String {
+    private func bypassSwitchTitle(for tool: OnboardingVoiceTool) -> String {
         localization.text(
-            settings.onboardingVoiceTool.descriptor.bypassInputSourceSwitchTitleKey
+            tool.descriptor.bypassInputSourceSwitchTitleKey
                 ?? "settings.integration.bypass_switch_title"
         )
     }
 
-    private var bypassSwitchDetail: String {
+    private func bypassSwitchDetail(for tool: OnboardingVoiceTool) -> String {
         localization.text(
-            settings.onboardingVoiceTool.descriptor.bypassInputSourceSwitchDetailKey
+            tool.descriptor.bypassInputSourceSwitchDetailKey
                 ?? "settings.integration.bypass_switch_detail"
         )
+    }
+}
+
+private struct VoiceModeHintWrapLayout: Layout {
+    var horizontalSpacing: CGFloat = 6
+    var verticalSpacing: CGFloat = 6
+
+    private struct Row {
+        var indices: [Int] = []
+        var sizes: [CGSize] = []
+        var maxHeight: CGFloat = 0
+    }
+
+    private func rows(subviews: Subviews, maxWidth: CGFloat) -> [Row] {
+        var result: [Row] = []
+        var current = Row()
+        var currentWidth: CGFloat = 0
+        for (index, subview) in subviews.enumerated() {
+            let size = subview.sizeThatFits(.unspecified)
+            let needed = current.indices.isEmpty ? size.width : currentWidth + horizontalSpacing + size.width
+            if !current.indices.isEmpty && needed > maxWidth {
+                result.append(current)
+                current = Row(indices: [index], sizes: [size], maxHeight: size.height)
+                currentWidth = size.width
+            } else {
+                current.indices.append(index)
+                current.sizes.append(size)
+                current.maxHeight = max(current.maxHeight, size.height)
+                currentWidth = needed
+            }
+        }
+        if !current.indices.isEmpty {
+            result.append(current)
+        }
+        return result
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .greatestFiniteMagnitude
+        let computedRows = rows(subviews: subviews, maxWidth: maxWidth)
+        var maxRowWidth: CGFloat = 0
+        var totalHeight: CGFloat = 0
+        for (rowIndex, row) in computedRows.enumerated() {
+            let rowWidth = row.sizes.reduce(CGFloat(0)) { $0 + $1.width }
+                + CGFloat(max(0, row.sizes.count - 1)) * horizontalSpacing
+            maxRowWidth = max(maxRowWidth, rowWidth)
+            totalHeight += row.maxHeight
+            if rowIndex > 0 {
+                totalHeight += verticalSpacing
+            }
+        }
+        return CGSize(width: proposal.width ?? maxRowWidth, height: totalHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let computedRows = rows(subviews: subviews, maxWidth: bounds.width)
+        var y = bounds.minY
+        for row in computedRows {
+            var x = bounds.minX
+            for (index, size) in zip(row.indices, row.sizes) {
+                let itemY = y + (row.maxHeight - size.height) / 2
+                subviews[index].place(
+                    at: CGPoint(x: x, y: itemY),
+                    anchor: .topLeading,
+                    proposal: ProposedViewSize(size)
+                )
+                x += size.width + horizontalSpacing
+            }
+            y += row.maxHeight + verticalSpacing
+        }
     }
 }
