@@ -1090,7 +1090,7 @@
 // Foreground application integration at voice start
 "application_integration.title" = "应用集成";
 "application_integration.faq_link" = "应用集成 (FAQ) ↗";
-"application_integration.introduction" = "为每个应用统一配置自动聚焦输入框，以及可选的应用原生语音模式（启用后直接触发该应用内置的语音快捷键，跳过全局输入法或者输入工具）。";
+"application_integration.introduction" = "为每个应用统一配置自动聚焦输入框，以及可选的应用原生语音模式（启用后直接触发该应用内置的语音快捷键，语音流将跳过全局输入法或者输入工具，直接输入到应用内）。";
 "application_integration.supported" = "支持的应用";
 "application_integration.enable_all" = "全部开启聚焦";
 "application_integration.disable_all" = "全部关闭";
@@ -1148,14 +1148,19 @@
 "application_integration.custom.notice.save_failed" = "无法保存「%@」的自定义配置，请重试。";
 "application_integration.custom.delete_confirm.title" = "确认移除此应用？";
 "application_integration.custom.delete_confirm.message" = "将移除「%@」及其聚焦与语音模式配置。";
-"application_integration.focus.section_title" = "聚焦设置";
+"application_integration.column.app" = "应用";
+"application_integration.focus.section_title" = "自动聚焦";
+"application_integration.voice_mode.section_title" = "原生语音模式";
+"application_integration.voice_mode.on" = "开启";
+"application_integration.voice_mode.off" = "关闭";
+"application_integration.expanded" = "已展开";
+"application_integration.collapsed" = "已收起";
 "application_integration.focus.mode.off" = "关闭";
 "application_integration.focus.mode.built_in" = "内置聚焦";
 "application_integration.focus.mode.custom" = "自定义聚焦";
 "application_integration.focus.detail.off" = "已关闭自动聚焦；按语音键时直接触发语音输入。";
-"application_integration.voice_mode.section_title" = "语音模式集成";
 "application_integration.voice_mode.toggle_label" = "启用应用原生语音模式";
-"application_integration.voice_mode.mic_hint" = "请在该应用或系统设置中将麦克风设为 Remote Buddy Mic。";
+"application_integration.voice_mode.mic_hint" = "在该应用的麦克风设置中，优先选「自动检测」或「自动选择」。没有自动选项时，再选 Remote Buddy Mic。";
 "application_integration.voice_mode.shortcut_label" = "触发快捷键";
 "application_integration.voice_mode.change_shortcut" = "修改快捷键";
 "application_integration.voice_mode.gesture.toggle" = "点按切换";
