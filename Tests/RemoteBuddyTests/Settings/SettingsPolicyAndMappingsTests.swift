@@ -69,9 +69,8 @@ struct SettingsPolicyAndMappingsTests {
         #expect(SettingsPageBehavior.marksUpdateAsSeen(whenSelecting: .about))
         #expect(!SettingsPageBehavior.marksUpdateAsSeen(whenSelecting: .mapping))
 
-        #expect(MappingActionFilter.visibleCases(for: .up, trigger: .singleClick).first == .directPassthrough)
-        #expect(!MappingActionFilter.visibleCases(for: .up, trigger: .doubleClick).contains(.directPassthrough))
-        #expect(!MappingActionFilter.visibleCases(for: .back, trigger: .singleClick).contains(.directPassthrough))
+        #expect(ButtonAction.allCases.filter { MappingActionFilter(action: $0) == .voice } == [.cycleVoiceInputMode])
+        #expect(MappingActionFilter(action: .openURL) == .links)
 
         #expect(!SettingsPermissionPollingPolicy.needsPolling(
             bluetoothGranted: true,

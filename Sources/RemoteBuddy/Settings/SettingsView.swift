@@ -41,8 +41,13 @@ struct SettingsView: View {
     @State var selectedSection: SettingsSection
     @State var selectedRemoteButton: RemoteButton = .ok
     @State var mappingEditingTarget: ShortcutEditingTarget?
+    @State var requestedMappingProfileID: UUID?
     @State var installedPresetBundleIdentifiers: Set<String> = [PresetApplication.remoteBuddy.bundleIdentifier]
     @State private var presetInventoryRevision = 0
+    @State var mappingSearch = ""
+    @FocusState var mappingSearchFocused: Bool
+    @State var mappingBrowsing = false
+    @State var mappingSaveConflict = false
     @State var mappingActionFilter: MappingActionFilter = .basicKeys
     /// nil edits the selected remote's default mapping; a bundle ID edits that app's overrides.
     @State var mappingApplicationBundleID: String?
@@ -50,7 +55,6 @@ struct SettingsView: View {
     @State var pendingMappingCopy: PendingMappingCopy?
     @State var mappingCopyFeedback: MappingCopyFeedback?
     @State var shortcutCaptureTarget: ShortcutEditingTarget?
-    @State var shortcutCaptureAction: ButtonAction = .customShortcut
     @State var shortcutCaptureSecondaryStep = false
     @State var openURLTestFeedback: OpenURLTestFeedback?
     @State var bluetoothAuthorization: CBManagerAuthorization

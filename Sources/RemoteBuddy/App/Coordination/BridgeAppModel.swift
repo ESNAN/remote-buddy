@@ -28,9 +28,6 @@ final class RemoteInputPresentation: ObservableObject {
 
 @MainActor
 final class BridgeAppModel: ObservableObject, BluetoothRemoteBridgeDelegate {
-    static let longRecordingOpenTimeout: TimeInterval = 5
-    static let longRecordingCloseTimeout: TimeInterval = 2
-
     let connections = BluetoothConnectionRegistry()
     let voiceSession = VoiceSessionRuntime()
     let remoteInput = RemoteInputPresentation()
@@ -165,6 +162,7 @@ final class BridgeAppModel: ObservableObject, BluetoothRemoteBridgeDelegate {
     }
 
     @Published var unavailableVoiceToolPrompt: VoiceToolUnavailablePrompt?
+    let mappingEditor = MappingEditorSession()
     @Published var requestedSettingsSection: SettingsSection?
 
     func isOnboardingControlSourceConnected(_ source: OnboardingControlSource) -> Bool {
@@ -319,11 +317,6 @@ final class BridgeAppModel: ObservableObject, BluetoothRemoteBridgeDelegate {
     var pendingVoiceKeyTapReleaseWait: ScheduledOperation?
     var pendingVoiceToolMappingRefresh = false
     var pendingVoiceModeChange: (index: Int, completion: (Bool) -> Void)?
-    weak var longRecordingBridge: BluetoothRemoteBridge?
-    var longRecordingRequested = false
-    var longRecordingGeneration: UInt64 = 0
-    var longRecordingOpenTimer: DispatchSourceTimer?
-    var longRecordingCloseTimer: DispatchSourceTimer?
     let rc003VoiceExtension: RC003VoiceExtensionController
     let smartToggle = G9N9NSmartToggleController()
     var companionInputRunningOverride: (() -> Bool?)?
@@ -557,7 +550,6 @@ final class BridgeAppModel: ObservableObject, BluetoothRemoteBridgeDelegate {
         completedUpdateHIDRecoveryWorkItem?.cancel()
         completedUpdateHIDRecoveryWorkItem = nil
         cancelHIDFilterRetry()
-        cancelLongRecordingTimers()
         rc003VoiceExtension.cancelTimers()
         smartToggle.cancelTimers()
         applicationIntegrationStatusExpiry?.cancel()
@@ -617,7 +609,6 @@ final class BridgeAppModel: ObservableObject, BluetoothRemoteBridgeDelegate {
         cancelAllScheduledWork(reason: "app_stop")
         audio.invalidatePendingWork()
         stopObservingAudioHardware()
-        stopLongRecording(reason: "app_stop")
         finishRC003VoiceExtensionTest(reason: "app_stop")
         clearG9N9NSmartToggleState(reason: "app_stop")
         voiceInputDestinationCoordinator.shutdown()
