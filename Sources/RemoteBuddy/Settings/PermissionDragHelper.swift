@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import RemoteHIDHelperSupport
 
 struct PermissionDragHelperEnvironment {
     var now: @MainActor () -> Date
@@ -15,6 +16,10 @@ struct PermissionDragHelperEnvironment {
     var closeDelayAfterGrant: TimeInterval
     var scheduleDelayed: @MainActor (TimeInterval, DispatchWorkItem) -> Void = { delay, work in
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+    var hidHelperBundleURL: @MainActor () -> URL? = { nil }
+    var checkHIDHelperReady: @MainActor (_ restartIfDenied: Bool, _ completion: @escaping @MainActor (Bool) -> Void) -> Void = { _, completion in
+        completion(true)
     }
 
     @MainActor
@@ -42,7 +47,16 @@ struct PermissionDragHelperEnvironment {
         observeWorkspaceNotifications: true,
         scheduleTimers: true,
         waitingDelayAfterDrag: PermissionDragHelperTiming.waitingDelayAfterDrag,
-        closeDelayAfterGrant: PermissionDragHelperTiming.closeDelayAfterGrant
+        closeDelayAfterGrant: PermissionDragHelperTiming.closeDelayAfterGrant,
+        hidHelperBundleURL: {
+            guard RemoteHIDHelperClient.isHelperBundleInstalled() else { return nil }
+            return URL(fileURLWithPath: RemoteHIDHelper.installedHelperBundlePath)
+        },
+        checkHIDHelperReady: { restartIfDenied, completion in
+            RemoteHIDHelperClient.shared.refreshStatus(restartIfDenied: restartIfDenied) { status in
+                completion(status.isReady)
+            }
+        }
     )
 }
 
@@ -60,6 +74,10 @@ final class PermissionDragHelperController {
     private(set) var activePane: PermissionDragHelperPane?
     private var source: PermissionDragHelperSource = .settings
     private var onPermissionGranted: (() -> Void)?
+    private var customPermissionCheck: (@MainActor (Bool, @escaping @MainActor (Bool) -> Void) -> Void)?
+    private var pendingCustomRestartCheck = false
+    private var isDualInputMonitoringSession = false
+    private var currentCardItemCount = 1
     private var generation = UUID()
     private var dragGeneration = UUID()
     private var sessionStartedAt: Date?
@@ -83,6 +101,14 @@ final class PermissionDragHelperController {
 
     var cardPhase: PermissionDragCardView.CardPhase? {
         cardView?.phase
+    }
+
+    var cardItemBundleURLs: [URL] {
+        cardView?.itemBundleURLs ?? []
+    }
+
+    var cardItemGrantedStates: [Bool] {
+        cardView?.itemGrantedStates ?? []
     }
 
     var hasActiveSession: Bool {
@@ -128,10 +154,34 @@ final class PermissionDragHelperController {
         return true
     }
 
+    @discardableResult
+    static func openSystemSettingsForHIDHelper(
+        source: PermissionDragHelperSource,
+        settings: AppSettings,
+        onPermissionGranted: (() -> Void)? = nil
+    ) -> Bool {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") else {
+            return false
+        }
+        guard NSWorkspace.shared.open(url) else {
+            shared.close(reason: "open_settings_failed")
+            return false
+        }
+        shared.present(
+            pane: .inputMonitoring,
+            source: source,
+            settings: settings,
+            onPermissionGranted: onPermissionGranted
+        )
+        return true
+    }
+
     func present(
         pane: PermissionDragHelperPane,
         source: PermissionDragHelperSource,
         settings: AppSettings,
+        targetBundleURL: URL? = nil,
+        customPermissionCheck: (@MainActor (Bool, @escaping @MainActor (Bool) -> Void) -> Void)? = nil,
         onPermissionGranted: (() -> Void)? = nil
     ) {
         guard !environment.isSuppressedEnvironment() else {
@@ -144,22 +194,60 @@ final class PermissionDragHelperController {
             close(reason: "replaced")
         }
 
+        let dualHelperURL: URL? = (pane == .inputMonitoring && targetBundleURL == nil && customPermissionCheck == nil)
+            ? environment.hidHelperBundleURL()
+            : nil
+        let dualMode = dualHelperURL != nil
+
         // Keep System Settings links clickable after authorization, but omit the drag card
         // once permission is already granted so the UI is not misleading.
-        if environment.isPermissionGranted(pane) {
+        if !dualMode, customPermissionCheck == nil, environment.isPermissionGranted(pane) {
             log("action=skipped result=already_granted pane=\(pane.rawValue) source=\(source.rawValue)")
             return
         }
 
         let localization = LocalizationStore(settings: settings)
-        let copy = PermissionDragHelperCopy(localization: localization, pane: pane)
-        let bundleURL = Bundle.main.bundleURL
+        let copy = PermissionDragHelperCopy(
+            localization: localization,
+            pane: pane,
+            isDualInputMonitoring: dualMode
+        )
+        let items: [PermissionDragItem]
+        if let dualHelperURL {
+            items = [
+                PermissionDragItem(
+                    id: "hid_helper",
+                    bundleURL: dualHelperURL,
+                    subtitle: localization.text("permission.drag_helper.item.hid_helper"),
+                    isGranted: false
+                ),
+                PermissionDragItem(
+                    id: "main_app",
+                    bundleURL: Bundle.main.bundleURL,
+                    subtitle: localization.text("permission.drag_helper.item.main_app"),
+                    isGranted: environment.isPermissionGranted(.inputMonitoring)
+                ),
+            ]
+        } else {
+            items = [
+                PermissionDragItem(
+                    id: "primary",
+                    bundleURL: targetBundleURL ?? Bundle.main.bundleURL,
+                    subtitle: copy.product,
+                    isGranted: false
+                ),
+            ]
+        }
         let newGeneration = UUID()
         let now = environment.now()
         generation = newGeneration
         dragGeneration = UUID()
         activePane = pane
         self.source = source
+        self.customPermissionCheck = customPermissionCheck
+        self.pendingCustomRestartCheck = false
+        self.isDualInputMonitoringSession = dualMode
+        self.currentCardItemCount = items.count
         self.onPermissionGranted = onPermissionGranted
         sessionStartedAt = now
         requestedAt = now
@@ -176,26 +264,26 @@ final class PermissionDragHelperController {
         permissionQueryInFlight = false
 
         let card = PermissionDragCardView(
-            bundleURL: bundleURL,
+            items: items,
             copy: copy,
             onClose: { [weak self] in
                 guard let self, self.generation == newGeneration else { return }
                 self.close(reason: "close_button")
             },
-            onDragStarted: { [weak self] in
+            onDragStarted: { [weak self] itemIndex in
                 guard let self, self.generation == newGeneration else { return }
-                self.handleDragStarted()
+                self.handleDragStarted(itemIndex: itemIndex)
             },
-            onDragEnded: { [weak self] accepted in
+            onDragEnded: { [weak self] itemIndex, accepted in
                 guard let self, self.generation == newGeneration else { return }
-                self.handleDragEnded(accepted: accepted)
+                self.handleDragEnded(accepted: accepted, itemIndex: itemIndex)
             },
             onReopen: { [weak self] in
                 guard let self, self.generation == newGeneration else { return }
                 self.reopenSettings()
             }
         )
-        let panel = makePanel(cardView: card)
+        let panel = makePanel(cardView: card, itemCount: items.count)
         self.panel = panel
         cardView = card
 
@@ -232,6 +320,10 @@ final class PermissionDragHelperController {
         panel = nil
         cardView = nil
         activePane = nil
+        customPermissionCheck = nil
+        pendingCustomRestartCheck = false
+        isDualInputMonitoringSession = false
+        currentCardItemCount = 1
         onPermissionGranted = nil
         windowFound = false
         isShown = false
@@ -246,8 +338,9 @@ final class PermissionDragHelperController {
         log("action=closed reason=\(reason) pane=\(paneToken) source=\(sourceToken)")
     }
 
-    private func makePanel(cardView: PermissionDragCardView) -> NSPanel {
-        let size = PermissionDragHelperGeometry.panelSize
+    private func makePanel(cardView: PermissionDragCardView, itemCount: Int) -> NSPanel {
+        let cardSize = PermissionDragHelperGeometry.cardSize(forItemCount: itemCount)
+        let size = PermissionDragHelperGeometry.panelSize(forItemCount: itemCount)
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -274,8 +367,8 @@ final class PermissionDragHelperController {
         cardView.frame = NSRect(
             x: PermissionDragHelperGeometry.panelInset,
             y: PermissionDragHelperGeometry.panelInset,
-            width: PermissionDragHelperGeometry.cardSize.width,
-            height: PermissionDragHelperGeometry.cardSize.height
+            width: cardSize.width,
+            height: cardSize.height
         )
         cardView.autoresizingMask = []
         container.addSubview(cardView)
@@ -383,7 +476,8 @@ final class PermissionDragHelperController {
             let placement = PermissionDragHelperPlacementCalculator.place(
                 windowFrame: target.windowFrame,
                 visibleFrame: target.visibleFrame,
-                pane: pane
+                pane: pane,
+                cardSize: PermissionDragHelperGeometry.cardSize(forItemCount: currentCardItemCount)
             )
             show(
                 cardOrigin: placement.cardOrigin,
@@ -420,9 +514,9 @@ final class PermissionDragHelperController {
         }
 
         fallbackEnteredAt = now
+        let cardSize = PermissionDragHelperGeometry.cardSize(forItemCount: currentCardItemCount)
         let safeOrigin = CGPoint(
-            x: visibleFrame.maxX - PermissionDragHelperGeometry.safeAreaMargin
-                - PermissionDragHelperGeometry.cardSize.width,
+            x: visibleFrame.maxX - PermissionDragHelperGeometry.safeAreaMargin - cardSize.width,
             y: visibleFrame.minY + PermissionDragHelperGeometry.safeAreaMargin
         )
         show(cardOrigin: safeOrigin, placement: .safeArea)
@@ -506,6 +600,44 @@ final class PermissionDragHelperController {
         }
         permissionQueryInFlight = true
         let queryGeneration = generation
+        if isDualInputMonitoringSession {
+            let restartHelper = pendingCustomRestartCheck
+            pendingCustomRestartCheck = false
+            let checkPermission = environment.isPermissionGranted
+            environment.checkHIDHelperReady(restartHelper) { [weak self] helperReady in
+                guard let self, self.generation == queryGeneration else { return }
+                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                    let mainGranted = checkPermission(.inputMonitoring)
+                    Task { @MainActor [weak self] in
+                        guard let self, self.generation == queryGeneration else { return }
+                        self.permissionQueryInFlight = false
+                        self.cardView?.updateItemGranted(at: 0, granted: helperReady)
+                        self.cardView?.updateItemGranted(at: 1, granted: mainGranted)
+                        if helperReady && mainGranted {
+                            self.handleGranted()
+                        } else if helperReady && !mainGranted,
+                                  self.cardView?.phase == .checking || self.cardView?.phase == .waiting {
+                            self.waitingWorkItem?.cancel()
+                            self.waitingWorkItem = nil
+                            self.cardView?.setState(.idle)
+                        }
+                    }
+                }
+            }
+            return
+        }
+        if let customPermissionCheck {
+            let restartIfDenied = pendingCustomRestartCheck
+            pendingCustomRestartCheck = false
+            customPermissionCheck(restartIfDenied) { [weak self] granted in
+                guard let self, self.generation == queryGeneration else { return }
+                self.permissionQueryInFlight = false
+                if granted {
+                    self.handleGranted()
+                }
+            }
+            return
+        }
         let checkPermission = environment.isPermissionGranted
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let granted = checkPermission(pane)
@@ -537,24 +669,27 @@ final class PermissionDragHelperController {
         environment.scheduleDelayed(environment.closeDelayAfterGrant, work)
     }
 
-    func handleDragStarted() {
+    func handleDragStarted(itemIndex: Int = 0) {
         guard let pane = activePane else { return }
         isDragging = true
         dragGeneration = UUID()
         waitingWorkItem?.cancel()
         waitingWorkItem = nil
         cardView?.setState(.idle)
-        log("action=drag_started pane=\(pane.rawValue) source=\(source.rawValue)")
+        log("action=drag_started pane=\(pane.rawValue) item=\(itemIndex) source=\(source.rawValue)")
     }
 
-    func handleDragEnded(accepted: Bool) {
+    func handleDragEnded(accepted: Bool, itemIndex: Int = 0) {
         guard let pane = activePane else { return }
         isDragging = false
         waitingWorkItem?.cancel()
         waitingWorkItem = nil
 
         if accepted {
-            log("action=drag_ended result=accepted pane=\(pane.rawValue) source=\(source.rawValue)")
+            if customPermissionCheck != nil || (isDualInputMonitoringSession && itemIndex == 0) {
+                pendingCustomRestartCheck = true
+            }
+            log("action=drag_ended result=accepted pane=\(pane.rawValue) item=\(itemIndex) source=\(source.rawValue)")
             cardView?.setState(.checking)
             let waitGeneration = generation
             let currentDragGeneration = dragGeneration

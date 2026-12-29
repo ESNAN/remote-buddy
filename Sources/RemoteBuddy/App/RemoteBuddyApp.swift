@@ -21,6 +21,11 @@ enum RemoteBuddyApp {
             return
         }
 #if DEBUG
+        if let probeIndex = CommandLine.arguments.firstIndex(of: "--hid-helper-probe") {
+            RemoteHIDHelperProbeCLI.run(arguments: Array(CommandLine.arguments.dropFirst(probeIndex + 1)))
+        }
+#endif
+#if DEBUG
         if let screenshotDirectory = ProcessInfo.processInfo.environment[
             "REMOTE_BUDDY_SETTINGS_SCREENSHOT_DIR"
         ] {
@@ -222,6 +227,19 @@ final class RemoteBuddyAppDelegate: NSObject, NSApplicationDelegate, NSMenuDeleg
             step: model.settings.onboardingStep
         ) {
             model.startIfNeeded()
+        }
+        if !AppLogger.isTestProcess(), !SettingsVisualRenderingPolicy.isScreenshotHarness {
+            model.refreshHIDHelperStatus(restartIfDenied: false) { [weak self] status in
+                guard let self else { return }
+                guard BridgeAppModel.shouldPromptHIDHelperSetupOnLaunch(
+                    isOnboardingComplete: self.model.settings.isOnboardingComplete,
+                    hasConfiguredRemotes: !self.model.settings.remoteDeviceProfiles.isEmpty,
+                    status: status
+                ) else { return }
+                AppLogger.shared.write("UI HID_HELPER_PROMPT reason=startup_setup_required")
+                self.model.requestedSettingsSection = .permissions
+                self.showSettings()
+            }
         }
         if model.settings.isOnboardingComplete,
            BridgeAppModel.shouldRecoverHIDAfterCompletedUpdate(

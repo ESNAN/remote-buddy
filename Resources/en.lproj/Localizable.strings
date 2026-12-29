@@ -165,6 +165,7 @@
 "action.command_save" = "Save";
 "action.command_refresh" = "Reload";
 "action.next_tab" = "Next Tab";
+"action.previous_tab" = "Previous Tab";
 "action.command_minimize" = "Minimize Window";
 "action.command_close" = "Close Window";
 "action.command_quit" = "Quit App";
@@ -360,7 +361,7 @@
 "permission.post_event.setup.accessibility" = "Triggers voice input and mapped remote shortcuts. Uses the same Accessibility permission. If already enabled, restart Remote Buddy to refresh; otherwise enable it in System Settings → Privacy & Security → Accessibility.";
 "permission.post_event.setup.device_control" = "Triggers voice input and mapped remote shortcuts. Uses the same Device Control and Data Access permission. If already enabled, restart Remote Buddy to refresh; otherwise enable it in System Settings → Privacy & Security → Device Control and Data Access.";
 "permission.post_event.setup.split" = "Triggers voice input and mapped remote shortcuts. macOS 27.3 has no separate lightweight toggle: open System Settings → Privacy & Security → System & App Protection Override, add Remote Buddy with + if needed, choose Override System Protections (also called Bypass System Protections), and restart Remote Buddy if needed. This grants control of the whole Mac; Remote Buddy uses it only to simulate keystrokes and does nothing else.";
-"onboarding.permissions.detail.permissions_only" = "Complete the four permission checks before continuing.";
+"onboarding.permissions.detail.permissions_only" = "Complete the five permission checks before continuing.";
 "onboarding.side.permissions_only" = "Permissions";
 "permissions.upgrade_identity_help" = "If access was lost after an update, keep Remote Buddy in Applications and grant the missing permission again.";
 "diagnostics.logs.title" = "App Logs";
@@ -602,7 +603,7 @@
 "onboarding.gesture.toggle" = "Press to Start/Stop";
 "onboarding.remote_availability.illustration" = "Use a physical remote when available";
 "onboarding.permissions.title" = "Permissions and Microphone";
-"onboarding.permissions.detail" = "Complete the four permission checks and verify the virtual microphone before continuing.";
+"onboarding.permissions.detail" = "Complete the five permission checks and verify the virtual microphone before continuing.";
 "onboarding.remote.title" = "Connect the remote, then press a physical button";
 "onboarding.remote.detail" = "For a first-time connection, follow the instructions below. After pairing, press any button except the voice button to check that your Mac receives button presses.";
 "onboarding.remote.first_pairing.title" = "Connect the remote for the first time";
@@ -1203,6 +1204,7 @@
 "settings.integration.tap_enabled" = "Tap mode: On";
 "settings.integration.tap_disabled" = "Tap mode: Off";
 "onboarding.side.microphone" = "Remote Buddy Mic";
+"onboarding.side.hid_helper" = "Remote Buddy HID Helper";
 "onboarding.button_help.title" = "Buttons not responding?";
 "onboarding.button_help.steps" = "1. Check the batteries and Bluetooth connection to this Mac.\n2. Click Retry Button Detection, then press an ordinary button listed above. On the button test page, try three different buttons.\n3. If nothing happens, allow Remote Buddy in System Settings → Privacy & Security → Input Monitoring.";
 "onboarding.button_help.copy" = "Copy Diagnostics for Support";
@@ -1398,7 +1400,6 @@
 "action_feedback.timeout.detail" = "The target app didn’t respond in time. Try again, or check whether the app is stuck.";
 "action_feedback.failure.permission_denied.context" = "Accessibility permission is missing";
 "action_feedback.failure.permission_denied.detail" = "Remote Buddy can’t send keys to other apps. Allow access, then press the button again.";
-"action_feedback.failure.input_monitoring_denied.context" = "Input Monitoring permission is missing";
 "action_feedback.failure.target_missing.context" = "Target app not found";
 "action_feedback.failure.target_missing.detail" = "The app may have moved or been removed. Choose the action again.";
 "action_feedback.failure.target_unavailable.context" = "Target app isn’t running";
@@ -1580,6 +1581,9 @@
 
 // Permission drag helper floating card
 "permission.drag_helper.hint.input_monitoring" = "Drag into Input Monitoring";
+"permission.drag_helper.hint.input_monitoring_both" = "Drag 1 first, then 2 into Input Monitoring";
+"permission.drag_helper.item.hid_helper" = "1. Drag first · HID Helper";
+"permission.drag_helper.item.main_app" = "2. Drag second · Remote Buddy (may restart)";
 "permission.drag_helper.hint.accessibility" = "Drag into Accessibility";
 "permission.drag_helper.checking" = "Checking permission…";
 "permission.drag_helper.waiting" = "Turn on the switch in the list";
@@ -1690,3 +1694,20 @@
 "mapping.key.description" = "Choose what this button does for each gesture.";
 "mapping.key.singleClickDescription" = "Choose what a single press of this button does.";
 "mapping.behavior" = "Gesture behavior";
+"button_mapping.error.hid_helper_required" = "Remote Buddy HID Helper must be installed and granted Input Monitoring permission.";
+"settings.hid_helper.title" = "Remote Buddy HID Helper";
+"settings.hid_helper.detail" = "Exclusively accesses remote button and air-mouse interfaces on macOS so remapped or disabled keys do not also trigger system actions.";
+"settings.hid_helper.ready" = "Installed and authorized for Input Monitoring";
+"settings.hid_helper.checking" = "Checking Remote Buddy HID Helper status…";
+"settings.hid_helper.needs_input_monitoring" = "Installed; waiting for Input Monitoring permission";
+"settings.hid_helper.not_installed" = "Not installed; reinstall with the latest .pkg installer";
+"settings.hid_helper.unsigned_build" = "Current build is not signed with the pinned certificate";
+"settings.hid_helper.version_mismatch" = "Installed helper protocol version does not match the app; reinstall with the latest .pkg installer";
+"settings.hid_helper.unreachable" = "Unable to connect to Remote Buddy HID Helper";
+"settings.hid_helper.open_input_monitoring" = "Open Input Monitoring & Drag Helper";
+"settings.hid_helper.refresh" = "Refresh Status";
+"settings.hid_helper.drag_help" = "Click the button, drag Remote Buddy HID Helper from the helper card into Input Monitoring, and turn it on. It restarts automatically once granted.";
+"settings.hid_helper.download_installer" = "Download Latest Installer (.pkg)";
+"onboarding.recovery.permission.hid_helper_not_ready.title" = "Remote Buddy HID Helper still needs setup";
+"onboarding.recovery.permission.hid_helper_not_ready.detail" = "Install Remote Buddy HID Helper with the latest .pkg installer and grant it Input Monitoring permission so remote buttons can be captured reliably.";
+"onboarding.recovery.permission.hid_helper_not_ready.action" = "Set Up HID Helper";

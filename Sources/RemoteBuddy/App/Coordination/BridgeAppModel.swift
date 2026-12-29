@@ -49,6 +49,7 @@ final class BridgeAppModel: ObservableObject, BluetoothRemoteBridgeDelegate {
         set { devicePresentation.connectionStatus = newValue }
     }
     @Published var hidStatus = LocalizedMessage("button_mapping.status.disabled")
+    @Published var hidHelperStatus: RemoteHIDHelperStatus = RemoteHIDHelperClient.isHelperBundleInstalled() ? .unknown : .notInstalled
     var hidStatusByProfileID: [UUID: LocalizedMessage] = [:]
     @Published var hidFilterFailureState: HIDFilterFailureState = .none
     @Published var runtimePermissionIssue: RuntimePermissionIssue?
@@ -322,7 +323,6 @@ final class BridgeAppModel: ObservableObject, BluetoothRemoteBridgeDelegate {
     var onVoiceSilenceNoticePresented: ((_ title: String, _ text: String) -> Void)?
     var onVoiceAudioStallStopNoticePresented: ((_ title: String, _ text: String, _ tier: NoticeTier) -> Void)?
     var actionFeedbackCenter: ActionFeedbackCenter = .shared
-    var lastNotifiedMissingHIDPermission: HIDPermissionRequest?
     let accessibilityRevocationGuard: AccessibilityRevocationGuard
     let accessibilityTrustedUncachedProvider: () -> Bool
     var accessibilityChangeObserverToken: UUID?

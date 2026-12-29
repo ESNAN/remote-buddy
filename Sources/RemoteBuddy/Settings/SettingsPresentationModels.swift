@@ -54,12 +54,14 @@ struct SystemPermissionOverrides: Equatable, Sendable {
     var inputMonitoring: Bool?
     var accessibility: Bool?
     var postEventAccess: Bool? = nil
+    var hidHelperReady: Bool? = nil
 
     static let allGranted = SystemPermissionOverrides(
         bluetooth: .allowedAlways,
         inputMonitoring: true,
         accessibility: true,
-        postEventAccess: true
+        postEventAccess: true,
+        hidHelperReady: true
     )
 }
 
@@ -704,6 +706,15 @@ enum SettingsPermissionRefreshTrigger: Equatable {
     var includesIntegrationAvailability: Bool {
         self != .polling
     }
+
+    var allowsHIDHelperRestartIfDenied: Bool {
+        switch self {
+        case .initialAppear, .sectionChange, .applicationDidBecomeActive:
+            return true
+        case .voiceToolChange, .polling:
+            return false
+        }
+    }
 }
 
 enum SettingsPermissionPollingPolicy {
@@ -712,9 +723,10 @@ enum SettingsPermissionPollingPolicy {
         inputMonitoringGranted: Bool,
         accessibilityGranted: Bool,
         postEventAccessGranted: Bool,
+        hidHelperReady: Bool,
         hasRuntimeIssue: Bool
     ) -> Bool {
-        !(bluetoothGranted && inputMonitoringGranted && accessibilityGranted && postEventAccessGranted) ||
+        !(bluetoothGranted && inputMonitoringGranted && accessibilityGranted && postEventAccessGranted && hidHelperReady) ||
             hasRuntimeIssue
     }
 }
