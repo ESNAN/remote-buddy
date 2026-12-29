@@ -204,7 +204,10 @@ extension HIDRemoteMonitor {
         recognizesLongPress: Bool,
         applicationScope: ApplicationOverrideScope = .live
     ) -> Bool {
-        let hasDisqualifyingOverride = mappingDeliveryIsSafe
+        // The system can change volume before the filter sees an event. An override
+        // in another app must not cause us to inject a second volume step here.
+        let isVolume = button == .volumeUp || button == .volumeDown
+        let hasDisqualifyingOverride = !isVolume && mappingDeliveryIsSafe
             ? settings.hasAnyApplicationOverride(for: button, profileID: profileID)
             : settings.hasApplicationOverride(
                 for: button,
@@ -222,11 +225,18 @@ extension HIDRemoteMonitor {
                   for: button,
                   profileID: profileID,
                   applicationScope: applicationScope
-              ),
-              frontmostBundleIdentifier() != PresetApplication.remoteBuddy.bundleIdentifier
+              )
         else { return false }
-        return (button == .left && action == .arrowLeft) ||
-            (button == .right && action == .arrowRight)
+        switch (button, action) {
+        case (.left, .arrowLeft), (.right, .arrowRight):
+            return frontmostBundleIdentifier() != PresetApplication.remoteBuddy.bundleIdentifier
+        case (.volumeUp, .volumeUp), (.volumeDown, .volumeDown):
+            // macOS may handle volume keys without delivering them to the session
+            // event tap, even while our own settings window is frontmost.
+            return true
+        default:
+            return false
+        }
     }
 
     func scheduleNonRepeatableRelease(for button: RemoteButton) {

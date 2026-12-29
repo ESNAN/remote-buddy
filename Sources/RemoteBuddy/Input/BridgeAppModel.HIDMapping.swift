@@ -1089,6 +1089,19 @@ extension BridgeAppModel {
         return resolvedProfileID
     }
 
+    func hidAccessMode(for profile: RemoteDeviceProfile) -> HIDDeviceAccessMode? {
+        liveHIDMonitor(for: profile)?.deviceAccessMode
+    }
+
+    private func liveHIDMonitor(for profile: RemoteDeviceProfile) -> HIDRemoteMonitor? {
+        guard let fingerprint = profile.hidFingerprint,
+              let monitor = hidMonitors[fingerprint] ?? discoveryHIDMonitor,
+              monitor.deviceFingerprint == fingerprint,
+              monitor.profileID == nil || monitor.profileID == profile.id
+        else { return nil }
+        return monitor
+    }
+
     func makeHIDMonitor(
         profileID: UUID?,
         targetFingerprint: String?,
@@ -1128,6 +1141,12 @@ extension BridgeAppModel {
             for bridge in self.connections.bridges.values {
                 self.learnSelectedRemoteHIDIdentity(bridge)
                 bridge.recoverSystemConnectedRemote(reason: "hid_candidate")
+            }
+        }
+        monitor.onDeviceAccessModeWillChange = { [weak self, weak monitor] mode in
+            self?.devicePresentation.objectWillChange.send()
+            if mode == nil, let profileID = monitor?.profileID {
+                self?.devicePresentation.hidDeviceClosed(for: profileID)
             }
         }
         monitor.onDeviceConnected = { [weak self] profileID, fingerprint in
@@ -1170,6 +1189,19 @@ extension BridgeAppModel {
         monitor.onActiveButtons = { [weak self] profileID, buttons in
             guard let self, profileID == self.settings.selectedRemoteProfileID else { return }
             self.remoteInput.activeRemoteButtons = buttons
+        }
+        monitor.onButtonOrigins = { [weak self, weak monitor] profileID, buttons, origin in
+            guard let self else { return }
+            if self.isRemoteConnected(profileID) {
+                self.devicePresentation.recordButtonOrigins(buttons, from: origin, for: profileID)
+                return
+            }
+            // IOHID can wake up before the BLE voice connection. Only a live monitor
+            // bound to this profile can attribute input during that interval.
+            guard origin == .iohid, let monitor, monitor.deviceAccessMode != nil,
+                  let profile = self.settings.remoteDeviceProfiles.first(where: { $0.id == profileID }),
+                  self.liveHIDMonitor(for: profile) === monitor else { return }
+            self.devicePresentation.recordButtonOrigins(buttons, from: origin, for: profileID, hasLiveHID: true)
         }
         monitor.onObservedButtonReport = { [weak self, weak monitor] profileID, buttons in
             guard let self, !buttons.isEmpty else { return }

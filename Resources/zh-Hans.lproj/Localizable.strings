@@ -1064,6 +1064,14 @@
 "connection.device.group.voice" = "语音与音频";
 "connection.device.model" = "型号";
 "connection.device.identity" = "厂商 / 产品 ID";
+"connection.hid.seize_denied" = "macOS 拒绝了独占访问。请在「系统设置 → 隐私与安全性 → 输入监控」中检查遥控搭子的权限。若已允许，请检查 Karabiner-Elements 等工具是否接管了此遥控器，再重新连接。";
+"connection.hid.seize_busy" = "设备忙或已被占用。请检查 Karabiner-Elements 等改键工具，暂停对这台遥控器的按键处理，再重新连接。";
+"connection.hid.seize_failed" = "未能独占访问。若使用 Karabiner-Elements 等改键工具，请检查它们是否接管了此遥控器，再重新连接。";
+"connection.hid.log_recovery" = "蓝牙日志恢复";
+"connection.hid.seized" = "系统 HID（独占访问）";
+"connection.hid.seized.help" = "只有遥控搭子接收原始按键，并按你的映射执行动作。";
+"connection.hid.monitored" = "系统 HID（监控模式）";
+"connection.hid.monitored.help" = "macOS 也会收到按键，部分按键可能同时触发系统原有操作。";
 "connection.device.hid_version" = "HID 版本";
 "connection.device.protocol" = "语音协议";
 "connection.device.audio" = "音频格式";
@@ -1355,11 +1363,18 @@
 "g9n9n.btle_log.action.recheck" = "重新检测";
 "g9n9n.btle_log.hid_binding_missing" = "当前尚未关联到该遥控器的 HID 设备，请先点击下方按钮选择对应的遥控器 HID 设备后，再按 OK 测试。";
 "g9n9n.btle_log.privacy_note" = "隐私与范围：描述文件未签名，仅对 com.apple.bluetooth 子系统开启私有日志，以便恢复你已配置的 Google 遥控器（G9N9N 或 GY3LE）丢弃按键；不会读取其他设备、不归档系统蓝牙日志且不上传。若开启应用排障日志，本地应用日志会记录设备标识与原始按键报文；随时可在「设备管理」中移除或关闭上方开关。";
+"connection.sources.hint" = "按下遥控器上的按键即可查看来源。按键仍会执行原有动作。";
+"connection.sources.header" = "本次连接检测到的来源";
+"connection.sources.unseen" = "尚未检测到";
+"connection.sources.gatt" = "蓝牙设备通知（GATT）";
+"connection.sources.voice" = "语音键单独处理。遥控器通过蓝牙传输麦克风音频。";
+"connection.sources.offline" = "遥控器已断开。重新连接后，按下按键即可查看来源。";
+"connection.sources.title" = "按键输入来源";
+"connection.sources.details" = "查看按键详情";
 "connection.device.button_integration" = "按键接入方式";
-"connection.g9n9n.integration.native_hid" = "标准系统 HID（原生）";
-"connection.g9n9n.integration.native_hid_with_gatt" = "标准系统 HID（原生）+ TV 键 GATT";
+"connection.g9n9n.integration.native_hid" = "系统 HID";
+"connection.g9n9n.integration.tv_gatt" = "电视控制键（GATT）";
 "connection.g9n9n.integration.btle_log_profile" = "蓝牙日志描述文件 (.mobileconfig)";
-"connection.g9n9n.integration.btle_log_profile_with_gatt" = "蓝牙日志描述文件 (.mobileconfig) + TV 键 GATT";
 "connection.g9n9n.btle_log_inactive_warning" = "该遥控器通过蓝牙日志描述文件接入，但当前未开启「蓝牙日志全键兼容」、尚未确认描述文件已安装，或日志仍被遮蔽为 <private>；恢复生效前普通按键可能无响应。";
 "button_mapping.google.btle_log_subtitle" = "当前通过蓝牙日志描述文件（.mobileconfig）恢复全部 14 颗普通按键与常用语触发；语音键固定用于遥控器麦克风。";
 
@@ -1672,6 +1687,7 @@
 "mapping.removeSecond" = "移除第二步";
 "mapping.invalidDelay" = "间隔无效";
 "mapping.key" = "按键";
+"mapping.key.nonExclusiveVolume" = "在监控模式下，即使改键或选择「不执行」，macOS 仍可能调节音量。";
 "mapping.key.description" = "设置单击、双击或长按此键时执行的动作";
 "mapping.key.singleClickDescription" = "设置单击此键时执行的动作";
 "mapping.behavior" = "手势行为";

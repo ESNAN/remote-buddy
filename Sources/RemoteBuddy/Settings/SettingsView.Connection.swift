@@ -61,6 +61,19 @@ extension SettingsView {
         } message: { profile in
             Text(LocalizedMessage("remote.remove.confirm_detail", arguments: [remoteDisplayName(profile)]).text(using: localization))
         }
+        .sheet(item: $buttonSourceProfile) { selected in
+            SettingsObservedPresentation(store: model.devicePresentation) {
+                let profile = settings.remoteDeviceProfiles.first { $0.id == selected.id } ?? selected
+                ButtonInputSourcesSheet(
+                    name: remoteDisplayName(profile),
+                    descriptor: RemoteCatalog.descriptor(for: profile.model),
+                    connected: model.isRemoteConnected(profile.id),
+                    access: model.hidAccessMode(for: profile),
+                    origins: model.devicePresentation.buttonOrigins[profile.id] ?? [:]
+                )
+            }
+            .environmentObject(localization)
+        }
         .sheet(item: $remoteAliasEditingProfile) { profile in
             AliasEditorSheet(
                 subject: .remote, alias: profile.customName,
@@ -209,11 +222,13 @@ extension SettingsView {
                         supportsSmartToggleVoiceButton: descriptor.supportsSmartToggleVoiceButton
                     )
                     let hardwareInformation = profile.bluetoothIdentifier.flatMap { model.remoteDeviceInformation[$0] }
-                    let supportMode = descriptor.supportsBluetoothLogKeyRecovery ? profile.effectiveHIDInputMode : nil
+                    let supportMode = connectionState == .connected && descriptor.supportsBluetoothLogKeyRecovery
+                        ? profile.effectiveHIDInputMode : nil
                     connectionHardwareCard(
+                        profile: profile,
                         information: hardwareInformation,
                         supportMode: supportMode,
-                        vendorGATTButtonObserved: model.vendorGATTButtonObservedProfileIDs.contains(profile.id)
+                        accessMode: model.hidAccessMode(for: profile)
                     )
                     if let usageGuide = ConnectionDeviceUsageGuide.make(
                         for: profile,
@@ -352,9 +367,10 @@ extension SettingsView {
     }
 
     private func connectionHardwareCard(
+        profile: RemoteDeviceProfile,
         information: RemoteDeviceInformation?,
         supportMode: RemoteHIDInputMode?,
-        vendorGATTButtonObserved: Bool = false
+        accessMode: HIDDeviceAccessMode?
     ) -> some View {
         let groups = Self.connectionDeviceReadings(information, localization: localization)
         return VStack(alignment: .leading, spacing: 12) {
@@ -365,15 +381,13 @@ extension SettingsView {
                     connectionDeviceInformation(readings)
                 }
             }
-            if supportMode != nil {
-                Divider()
-            }
-            if let supportMode {
-                connectionIntegrationModeRow(
-                    for: supportMode,
-                    vendorGATTButtonObserved: vendorGATTButtonObserved
-                )
-            }
+            let sources = Self.buttonInputSourceKeys(
+                for: supportMode, access: accessMode,
+                vendorGATTButtonObserved: model.devicePresentation.buttonOrigins[profile.id]?.values
+                    .contains { $0.contains(.gatt) } == true
+            )
+            Divider()
+            connectionButtonInputRow(sources, profile: profile, access: accessMode, mode: supportMode)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -442,30 +456,39 @@ extension SettingsView {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    static func integrationModeValueKey(
-        for mode: RemoteHIDInputMode,
+    static func buttonInputSourceKeys(
+        for mode: RemoteHIDInputMode?,
+        access: HIDDeviceAccessMode?,
         vendorGATTButtonObserved: Bool
-    ) -> String {
-        switch (mode, vendorGATTButtonObserved) {
-        case (.full, false):
-            "connection.g9n9n.integration.native_hid"
-        case (.full, true):
-            "connection.g9n9n.integration.native_hid_with_gatt"
-        case (.bluetoothLogRecovery, false):
-            "connection.g9n9n.integration.btle_log_profile"
-        case (.bluetoothLogRecovery, true):
-            "connection.g9n9n.integration.btle_log_profile_with_gatt"
+    ) -> [String] {
+        var sources: [String] = []
+        switch access {
+        case .seized: sources.append("connection.hid.seized")
+        case .monitored: sources.append("connection.hid.monitored")
+        case nil:
+            if mode == .full { sources.append("connection.g9n9n.integration.native_hid") }
+        }
+        if mode == .bluetoothLogRecovery { sources.append("connection.hid.log_recovery") }
+        if vendorGATTButtonObserved { sources.append("connection.g9n9n.integration.tv_gatt") }
+        return sources
+    }
+
+    static func hidAccessHelpKey(for access: HIDDeviceAccessMode) -> String {
+        switch access {
+        case .seized: return "connection.hid.seized.help"
+        case .monitored(nil): return "connection.hid.monitored.help"
+        case .monitored(let error?):
+            switch error {
+            case kIOReturnNotPrivileged, kIOReturnNotPermitted: return "connection.hid.seize_denied"
+            case kIOReturnExclusiveAccess, kIOReturnBusy: return "connection.hid.seize_busy"
+            default: return "connection.hid.seize_failed"
+            }
         }
     }
 
-    private func connectionIntegrationModeRow(
-        for mode: RemoteHIDInputMode,
-        vendorGATTButtonObserved: Bool
+    private func connectionButtonInputRow(
+        _ sources: [String], profile: RemoteDeviceProfile, access: HIDDeviceAccessMode?, mode: RemoteHIDInputMode?
     ) -> some View {
-        let valueKey = Self.integrationModeValueKey(
-            for: mode,
-            vendorGATTButtonObserved: vendorGATTButtonObserved
-        )
         let isBluetoothLogInactive = mode == .bluetoothLogRecovery &&
             (!settings.g9n9nBluetoothLogRecoveryEnabled ||
                 model.bluetoothLoggingProfileStatus != .installed ||
@@ -474,15 +497,36 @@ extension SettingsView {
             Text(localization.text("connection.device.button_integration"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text(localization.text(valueKey))
+                .fixedSize()
+            if let access, access.isNonExclusive {
+                ConnectionInputHelpButton(
+                    title: localization.text("connection.hid.monitored"),
+                    message: localization.text(Self.hidAccessHelpKey(for: access)),
+                    isWarning: access.seizeFailed
+                )
+            }
+            let value = sources.isEmpty
+                ? localization.text(model.isRemoteConnected(profile.id) ? "connection.sources.unseen" : "remote.device.disconnected")
+                : sources.map { localization.text($0) }.joined(separator: " + ")
+            Text(value)
                 .font(.system(size: 12, weight: .medium))
+                .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             if isBluetoothLogInactive {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .help(localization.text("connection.g9n9n.btle_log_inactive_warning"))
+                ConnectionInputHelpButton(
+                    title: localization.text("connection.hid.log_recovery"),
+                    message: localization.text("connection.g9n9n.btle_log_inactive_warning"),
+                    isWarning: true
+                )
             }
+            Spacer(minLength: 0)
+            Button(localization.text("connection.sources.details")) {
+                buttonSourceProfile = profile
+            }
+            .buttonStyle(.link)
+            .font(.callout)
+            .fixedSize()
+            .accessibilityIdentifier("connection.button-sources")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -630,5 +674,46 @@ private struct ConnectionSubtleDestructiveButton: View {
         .opacity(isDisabled ? 0.45 : 1)
         .disabled(isDisabled)
         .onHover { isHovered = $0 }
+    }
+}
+
+struct ConnectionInputStatusIcon: View {
+    let isWarning: Bool
+
+    var body: some View {
+        Image(systemName: isWarning ? "exclamationmark.triangle.fill" : "info.circle.fill")
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(.black, .yellow)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct ConnectionInputHelpButton: View {
+    let title: String
+    let message: String
+    let isWarning: Bool
+    @State private var isPresented = false
+
+    var body: some View {
+        Button {
+            isPresented.toggle()
+        } label: {
+            ConnectionInputStatusIcon(isWarning: isWarning)
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(Text(message))
+        .popover(isPresented: $isPresented) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.headline)
+                Text(message)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+            .frame(width: 300, alignment: .leading)
+            .padding()
+        }
     }
 }

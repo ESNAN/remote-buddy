@@ -9,7 +9,7 @@ extension HIDRemoteMonitor {
         resetInputState()
         deviceFingerprint = fingerprint
         self.profileID = profileID
-        activeDeviceIsSeized = isSeized
+        deviceAccessMode = isSeized ? .seized : .monitored(seizeError: nil)
         onDeviceConnected?(profileID, fingerprint)
     }
 
@@ -85,7 +85,7 @@ extension HIDRemoteMonitor {
     func disconnectSimulatedDevice() {
         deviceFingerprint = nil
         resetInputState()
-        activeDeviceIsSeized = false
+        deviceAccessMode = nil
         nativeGoogleIOHIDObserved = false
         lastGoogleReportByOrigin.removeAll()
     }
@@ -262,7 +262,13 @@ extension HIDRemoteMonitor {
             refreshT1PassthroughExpiry(usage)
         }
         hidActiveUsages = usages
+        // Keep the source-specific report separate from held GATT buttons. Processing
+        // the first discovery press may bind this monitor to its profile.
+        let origin = currentReportOrigin
         process(usages: hidActiveUsages.union(gattActiveUsages))
+        if let profileID, !observedAll.isEmpty {
+            onButtonOrigins?(profileID, RemoteButton.buttons(for: observedAll), origin)
+        }
     }
 
     static func handlesAppSwitcherControl(_ button: RemoteButton) -> Bool {
@@ -460,7 +466,7 @@ extension HIDRemoteMonitor {
             }
 
             // Observing a report is safe without a filter; injecting an additional action
-            // is not. Default native arrows retain their one-to-one passthrough path.
+            // is not. Default horizontal arrows and volume keys can pass through.
             // Vendor GATT notifications never produce native macOS HID events.
             guard isMappingDeliverySafe(for: button) || usesNativePassthrough else {
                 pauseForUnavailableNativeFilter()
