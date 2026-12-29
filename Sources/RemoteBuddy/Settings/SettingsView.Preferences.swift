@@ -126,18 +126,13 @@ extension SettingsView {
             VStack(alignment: .leading, spacing: 20) {
                 aboutHeroHeader
 
-                aboutSection(titleKey: "about.info.title") {
-                    VStack(spacing: 0) {
-                        aboutInfoRow(title: localization.text("about.version.current"), value: currentVersion)
-                        Divider()
-                        aboutInfoRow(title: localization.text("about.info.build"), value: (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? localization.text("common.value.unknown"))
-                        Divider()
-                        aboutInfoRow(title: localization.text("about.info.architecture"), value: FirstUseDiagnosticSnapshot.architecture)
-                    }
-                }
-
                 if Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil {
                     aboutSection(titleKey: "about.info.updates") { softwareUpdateSection }
+                } else {
+                    aboutSection(titleKey: "about.info.title") {
+                        aboutVersionMetadataRow
+                            .padding(.vertical, 4)
+                    }
                 }
 
                 aboutSection(titleKey: "settings.diagnostics.title") { inlineDiagnosticsSection }
@@ -163,50 +158,173 @@ extension SettingsView {
     }
 
     private var aboutHeroHeader: some View {
-        VStack(spacing: 12) {
-            Image(nsImage: AppBrandLogo.image())
-                .resizable()
-                .scaledToFit()
-                .frame(width: 80, height: 80)
-                .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
+        let weChatQR = AppBrandLogo.sponsorQRImage()
+        let alipayQR = AppBrandLogo.alipaySponsorQRImage()
+        let weChatGreen = Color(red: 0.03, green: 0.72, blue: 0.36)
+        let alipayBlue = Color(red: 0.09, green: 0.47, blue: 1.00)
+        return GlassPanel {
+            HStack(alignment: .center, spacing: 28) {
+                VStack(alignment: .center, spacing: 12) {
+                    Image(nsImage: AppBrandLogo.image())
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 116, height: 116)
+                        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
 
-            VStack(spacing: 12) {
-                Text(localization.text("app.name"))
-                    .font(.system(size: 22, weight: .bold))
+                    VStack(alignment: .center, spacing: 8) {
+                        Text(localization.text("app.name"))
+                            .font(.system(size: 22, weight: .bold))
 
-                Text(localization.text("about.app.description"))
-                    .font(AppTheme.bodyFont)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 520)
+                        Text(localization.text("about.app.description"))
+                            .font(AppTheme.bodyFont)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(4)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: 360)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+
+                if weChatQR != nil || alipayQR != nil {
+                    Divider()
+                        .frame(height: 180)
+
+                    VStack(alignment: .center, spacing: 12) {
+                        HStack(alignment: .top, spacing: 24) {
+                            if let weChatQR {
+                                sponsorQRCard(
+                                    kind: .weChat,
+                                    image: weChatQR,
+                                    titleKey: "about.sponsor.wechat_pay",
+                                    helpKey: "about.sponsor.qr_help",
+                                    accent: weChatGreen
+                                )
+                            }
+                            if let alipayQR {
+                                sponsorQRCard(
+                                    kind: .alipay,
+                                    image: alipayQR,
+                                    titleKey: "about.sponsor.alipay",
+                                    helpKey: "about.sponsor.alipay_qr_help",
+                                    accent: alipayBlue
+                                )
+                            }
+                        }
+
+                        Text(localization.text("about.sponsor.prompt"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 284)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(.vertical, 14)
+            .padding(.horizontal, 12)
+        }
+    }
+
+    private func sponsorQRCard(
+        kind: AboutSponsorQRKind,
+        image: NSImage,
+        titleKey: String,
+        helpKey: String,
+        accent: Color
+    ) -> some View {
+        let isPresented = Binding(
+            get: { expandedSponsorQR == kind },
+            set: { isShowing in
+                if !isShowing, expandedSponsorQR == kind {
+                    expandedSponsorQR = nil
+                }
+            }
+        )
+        return VStack(spacing: 10) {
+            Button {
+                expandedSponsorQR = expandedSponsorQR == kind ? nil : kind
+            } label: {
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 112, height: 133)
+                    .padding(6)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(Color.black.opacity(0.08), lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(0.06), radius: 5, y: 2)
+            }
+            .buttonStyle(.plain)
+            .help(localization.text(helpKey))
+            .accessibilityLabel(localization.text(helpKey))
+            .popover(isPresented: isPresented) {
+                AboutSponsorQRPopoverContent(
+                    image: image,
+                    title: localization.text(titleKey),
+                    prompt: localization.text("about.sponsor.prompt"),
+                    accent: accent
+                )
+            }
+
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(accent)
+                    .frame(width: 6, height: 6)
+                Text(localization.text(titleKey))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.primary)
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 16)
-        .padding(.bottom, 8)
     }
 
     private func aboutSection<Content: View>(titleKey: String, @ViewBuilder content: () -> Content) -> some View {
         SettingsTitledSection(title: localization.text(titleKey), content: content)
     }
 
-    private func aboutInfoRow(title: String, value: String) -> some View {
-        HStack {
-            Text(title).foregroundStyle(.secondary)
-            Spacer()
-            Text(value).textSelection(.enabled)
-        }
-        .padding(.vertical, 8)
+    private var aboutVersionMetadataRow: some View {
+        let buildNumber = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+            ?? localization.text("common.value.unknown")
+        let summary = [
+            "\(localization.text("about.version.current")) \(currentVersion)",
+            "\(localization.text("about.info.build")) \(buildNumber)",
+            "\(localization.text("about.info.architecture")) \(FirstUseDiagnosticSnapshot.architecture)"
+        ].joined(separator: "  ·  ")
+        return Text(summary)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var softwareUpdateSection: some View {
         VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                aboutVersionMetadataRow
+
+                Spacer(minLength: 16)
+
+                Button(action: refreshUpdateInformation) {
+                    Label(
+                        localization.text("about.version.check_updates"),
+                        systemImage: "arrow.triangle.2.circlepath"
+                    )
+                }
+                .compatibilityButtonStyle(.standard)
+                .disabled(updateInformation.state == .checking)
+                .fixedSize(horizontal: true, vertical: false)
+            }
+
+            Divider()
+
             HStack(spacing: 12) {
                 Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 21, weight: .medium))
+                    .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(Color.accentColor)
-                    .frame(width: 34)
+                    .frame(width: 28)
 
                 Text(localization.text("about.version.receive_update_notifications"))
                     .font(.subheadline.weight(.semibold))
@@ -218,16 +336,6 @@ extension SettingsView {
                     .accessibilityLabel(localization.text("about.version.receive_update_notifications"))
                     .toggleStyle(.switch)
                     .font(.system(size: 12))
-
-                Button(action: refreshUpdateInformation) {
-                    Label(
-                        localization.text("about.version.check_updates"),
-                        systemImage: "arrow.triangle.2.circlepath"
-                    )
-                }
-                .compatibilityButtonStyle(.standard)
-                .disabled(updateInformation.state == .checking)
-                .fixedSize(horizontal: true, vertical: false)
             }
 
             updateInformationContent
@@ -548,5 +656,49 @@ private struct GeneralPreferencesSectionsView: View {
 
     private func languageTitle(_ language: AppLanguage) -> String {
         language == .system ? localization.text("language.system") : language.nativeDisplayName
+    }
+}
+
+enum AboutSponsorQRKind: Equatable {
+    case weChat
+    case alipay
+}
+
+struct AboutSponsorQRPopoverContent: View {
+    let image: NSImage
+    let title: String
+    let prompt: String
+    let accent: Color
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(accent)
+                    .frame(width: 7, height: 7)
+                Text(title)
+                    .font(.headline)
+            }
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: 220, height: 262)
+                .padding(8)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.black.opacity(0.08), lineWidth: 1)
+                )
+            Text(prompt)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                // Concrete width + fixedSize prevents NSPopover's zero-width min-size query from wrapping text into a tall column.
+                .frame(width: 236)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(18)
+        .fixedSize()
     }
 }

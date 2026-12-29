@@ -35,6 +35,7 @@ struct SettingsView: View {
     let permissionOverrides: SystemPermissionOverrides?
 
     @State var voiceModeToDelete: Int?
+    @State var voiceModeEditingTarget: VoiceModeRenameTarget?
     @State var remoteRemovalProfile: RemoteDeviceProfile?
     @State var isRemoteRemovalPresented = false
     @State var buttonSourceProfile: RemoteDeviceProfile?
@@ -66,6 +67,7 @@ struct SettingsView: View {
     @State var isShowingRestoreAllDefaultsAlert = false
     @State var isPermissionRelaunchConfirmationPresented = false
     @State var isNewRemoteProbePresented = false
+    @State var expandedSponsorQR: AboutSponsorQRKind?
 
     init(
         model: BridgeAppModel,
