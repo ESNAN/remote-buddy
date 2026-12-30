@@ -56,7 +56,10 @@ struct G9N9NPaddedTests {
         _ = a.accept(.indication(peripheral: id, timestamp: 5), peripherals: [id])
         #expect(a.accept(report(12, 5.001), peripherals: [id]) == .report(.init(peripheral: id, reportID: 1, data: padded(12))))
         #expect(a.accept(.report(.init(reportID: 1, data: Data([0])), timestamp: 5.21), peripherals: [id]) == nil)
-        #expect(a.accept(report(0, 5.45), peripherals: [id]) == nil)
+        #expect(a.accept(report(0, 5.45), peripherals: [id]) == .report(.init(
+            peripheral: id, reportID: 1, data: padded(0), isAmbiguousReleaseCancellation: true
+        )))
+        #expect(a.accept(report(0, 5.46), peripherals: [id]) == nil)
         _ = a.accept(.indication(peripheral: id, timestamp: 6), peripherals: [id])
         #expect(a.accept(report(0, 6.001), peripherals: [id]) == .report(.init(peripheral: id, reportID: 1, data: padded(0))))
     }
@@ -267,5 +270,20 @@ extension G9N9NPaddedTests {
         #expect(actions == [.space, .escape, .returnKey])
         #expect(monitor.activeUsages.isEmpty)
         #expect(!monitor.gestureRecognizer.isTracking(button))
+
+        // A missing release dispatch must never turn a tap into a long press.
+        try send(true, at: 13_000)
+        clock.advance(to: 13_085)
+        let release = attributor.accept(report(0, 13.085), peripherals: [id])
+        guard case let .report(cancel) = release else {
+            Issue.record("Expected cancellation")
+            return
+        }
+        #expect(cancel.isAmbiguousReleaseCancellation)
+        model.handleAttributedBTLEServerReport(cancel)
+        #expect(monitor.activeUsages.isEmpty)
+        #expect(!monitor.gestureRecognizer.isTracking(button))
+        clock.advance(to: 13_600)
+        #expect(triggers == [.singleClick, .doubleClick, .longPress])
     }
 }

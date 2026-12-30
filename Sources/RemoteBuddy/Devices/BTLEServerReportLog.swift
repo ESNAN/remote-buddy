@@ -183,7 +183,8 @@ enum BTLEServerReportLog {
     ///
     /// - Interleaved dispatch lines from multiple BLE peripherals within
     ///   `attributionWindow` make the following report ambiguous and are dropped.
-    /// - Padded reports require a dispatch for both edges.
+    /// - Padded reports require a dispatch for both edges. An anonymous padded
+    ///   release may only cancel a single matching, untainted interaction.
     /// - Other dispatch-less all-zero release reports are only accepted when strictly
     ///   one target remote is held, no other BLE peripheral has emitted any
     ///   indication since that press, and the release arrives within
@@ -311,7 +312,7 @@ enum BTLEServerReportLog {
                 let validPayload = padded
                     ? G9N9NProtocol.unpadBluetoothLogReport(reportID: report.reportID, data: report.data) != nil
                     : BTLEServerReportLog.isValidG9N9NShortReport(report)
-                guard validPayload, !padded || !valid.isEmpty else {
+                guard validPayload else {
                     if valid.count == 1, !peripherals.contains(valid[0].peripheral) {
                         if let removeIndex = pendingIndications.firstIndex(where: {
                             $0.peripheral == valid[0].peripheral && $0.timestamp == valid[0].timestamp
@@ -398,6 +399,11 @@ enum BTLEServerReportLog {
                     }
                     return nil
                 }
+                // Even when we cancel a stuck gesture, an anonymous keyboard
+                // release must still taint subsequent attribution.
+                defer {
+                    if padded { recordUnattributedReportTaint(at: timestamp) }
+                }
                 guard heldByPeripheral.count == 1,
                       let (candidate, held) = heldByPeripheral.first,
                       peripherals.contains(candidate)
@@ -411,7 +417,7 @@ enum BTLEServerReportLog {
                     onDrop?("tainted_by_other_peripheral", report)
                     return nil
                 }
-                guard !held.isPadded, held.matchesRelease(report),
+                guard held.matchesRelease(report),
                       timestamp >= held.pressedAt,
                       timestamp - held.pressedAt <= Self.maxMissingDispatchReleaseWindow
                 else {
@@ -422,7 +428,8 @@ enum BTLEServerReportLog {
                 return .report(AttributedReport(
                     peripheral: candidate,
                     reportID: report.reportID,
-                    data: report.data
+                    data: report.data,
+                    isAmbiguousReleaseCancellation: padded
                 ))
             }
         }
