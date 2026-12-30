@@ -650,6 +650,23 @@ struct PermissionDragHelperTests {
                 intrinsicWidth <= availableWidth + 0.5,
                 "Dual hint '\(copy.hint)' (\(intrinsicWidth)pt) overflows available width (\(availableWidth)pt)"
             )
+            #expect(HIDHelperAuthorizationHelp.helperURL == helperURL)
+            #expect(HIDHelperAuthorizationHelp.directoryPath == "/Library/Application Support/RemoteBuddy/")
+            card.updateItemGranted(at: 1, granted: true)
+            #expect(card.hintLabel.stringValue == copy.helperOnly)
+            #expect(card.hintLabel.intrinsicContentSize.width <= availableWidth + 0.5)
+            card.setState(.helperDragFailed)
+            card.layoutSubtreeIfNeeded()
+            #expect(!card.reopenButton.isHidden)
+            #expect(card.reopenButton.title == copy.showHelper)
+            #expect(card.reopenButton.intrinsicContentSize.width <= availableWidth + 0.5)
+            card.setState(.fallback)
+            #expect(card.reopenButton.title == copy.reopen)
+            card.setState(.idle)
+            card.updateItemGranted(at: 1, granted: false)
+            card.updateItemGranted(at: 0, granted: true)
+            #expect(card.hintLabel.stringValue == copy.appOnly)
+            #expect(card.hintLabel.intrinsicContentSize.width <= availableWidth + 0.5)
         }
     }
 
@@ -721,6 +738,14 @@ struct PermissionDragHelperTests {
         #expect(controller.cardItemBundleURLs == [helperURL, Bundle.main.bundleURL])
         #expect(controller.cardItemGrantedStates == [false, false])
 
+        controller.handleDragStarted(itemIndex: 1)
+        controller.handleDragEnded(accepted: false, itemIndex: 1)
+        #expect(controller.cardPhase == .dragFailed)
+        controller.handleDragStarted(itemIndex: 0)
+        controller.handleDragEnded(accepted: false, itemIndex: 0)
+        #expect(controller.cardPhase == .helperDragFailed)
+        #expect(restartFlags.isEmpty)
+
         // Dragging slot 0 (Helper) requests a single restart-checked refresh.
         controller.handleDragStarted(itemIndex: 0)
         controller.handleDragEnded(accepted: true, itemIndex: 0)
@@ -744,5 +769,126 @@ struct PermissionDragHelperTests {
         #expect(controller.cardItemGrantedStates == [true, true])
         #expect(grantedCallbackCount == 1)
         #expect(controller.cardPhase == .added)
+    }
+
+    @Test @MainActor func failedHelperDropInFallbackModeKeepsFinderButtonAvailable() {
+        let settings = AppSettings(defaults: EphemeralUserDefaults())
+        let helperURL = URL(fileURLWithPath: "/Library/Application Support/RemoteBuddy/Remote Buddy HID Helper.app")
+        let visibleFrame = CGRect(x: 0, y: 0, width: 1728, height: 1080)
+        var currentTime = Date(timeIntervalSince1970: 2_000)
+        var scheduledWork: [DispatchWorkItem] = []
+        var openedSettingsCount = 0
+        var revealedURLs: [URL] = []
+
+        let env = PermissionDragHelperEnvironment(
+            now: { currentTime },
+            isSuppressedEnvironment: { false },
+            isPermissionGranted: { _ in false },
+            windowSnapshot: {
+                PermissionDragHelperWindowSnapshot(
+                    target: nil,
+                    hasModalWindow: false,
+                    isSystemSettingsRunning: false,
+                    isSystemSettingsFrontmost: false,
+                    isOwnAppFrontmost: true
+                )
+            },
+            fallbackVisibleFrame: { visibleFrame },
+            openSettingsURL: { _ in
+                openedSettingsCount += 1
+                return true
+            },
+            observeWorkspaceNotifications: false,
+            scheduleTimers: false,
+            waitingDelayAfterDrag: 0.05,
+            closeDelayAfterGrant: 0.05,
+            scheduleDelayed: { _, work in scheduledWork.append(work) },
+            hidHelperBundleURL: { helperURL },
+            checkHIDHelperReady: { _, completion in completion(false) },
+            revealInFinder: { url in revealedURLs.append(url) }
+        )
+        let controller = PermissionDragHelperController(environment: env)
+        defer { controller.close(reason: "test_cleanup") }
+
+        controller.present(pane: .inputMonitoring, source: .settings, settings: settings)
+        currentTime = currentTime.addingTimeInterval(PermissionDragHelperTiming.fallbackDelay + 0.1)
+        controller.pollWindow()
+        #expect(controller.cardPhase == .fallback)
+
+        // Slot 0 (Helper) drop failure keeps .helperDragFailed ("Show Helper in Finder") without scheduling revert.
+        controller.handleDragStarted(itemIndex: 0)
+        controller.handleDragEnded(accepted: false, itemIndex: 0)
+        #expect(controller.cardPhase == .helperDragFailed)
+        #expect(scheduledWork.isEmpty)
+
+        // Tapping the button in .helperDragFailed reveals the helper in Finder instead of reopening System Settings.
+        controller.performCardReopenButtonClickForTesting()
+        #expect(revealedURLs == [helperURL])
+        #expect(openedSettingsCount == 0)
+
+        // Slot 1 (main app) drop failure in fallback mode still schedules revert to .fallback.
+        controller.handleDragStarted(itemIndex: 1)
+        controller.handleDragEnded(accepted: false, itemIndex: 1)
+        #expect(controller.cardPhase == .dragFailed)
+        #expect(scheduledWork.count == 1)
+
+        for work in scheduledWork where !work.isCancelled {
+            work.perform()
+        }
+        #expect(controller.cardPhase == .fallback)
+        controller.performCardReopenButtonClickForTesting()
+        #expect(openedSettingsCount == 1)
+    }
+
+    @Test @MainActor func dualInputMonitoringResetsCheckingToIdleWhenMainAppGrantedFirst() async {
+        let settings = AppSettings(defaults: EphemeralUserDefaults())
+        let helperURL = URL(fileURLWithPath: "/Library/Application Support/RemoteBuddy/Remote Buddy HID Helper.app")
+        let visibleFrame = CGRect(x: 0, y: 0, width: 1728, height: 1080)
+        let windowFrame = CGRect(x: 400, y: 300, width: 715, height: 700)
+        let lock = NSLock()
+        var mainGranted = false
+
+        let env = PermissionDragHelperEnvironment(
+            now: { Date() },
+            isSuppressedEnvironment: { false },
+            isPermissionGranted: { _ in lock.withLock { mainGranted } },
+            windowSnapshot: {
+                PermissionDragHelperWindowSnapshot(
+                    target: PermissionDragHelperTarget(windowFrame: windowFrame, visibleFrame: visibleFrame),
+                    hasModalWindow: false
+                )
+            },
+            fallbackVisibleFrame: { visibleFrame },
+            openSettingsURL: { _ in true },
+            observeWorkspaceNotifications: false,
+            scheduleTimers: false,
+            waitingDelayAfterDrag: 5.0,
+            closeDelayAfterGrant: 5.0,
+            scheduleDelayed: { _, _ in },
+            hidHelperBundleURL: { helperURL },
+            checkHIDHelperReady: { _, completion in completion(false) }
+        )
+        let controller = PermissionDragHelperController(environment: env)
+        defer { controller.close(reason: "test_cleanup") }
+
+        controller.present(pane: .inputMonitoring, source: .settings, settings: settings)
+        controller.handleDragStarted(itemIndex: 1)
+        controller.handleDragEnded(accepted: true, itemIndex: 1)
+        #expect(controller.cardPhase == .checking)
+
+        // Main app transitions false -> true while helper is still ungranted: reset to .idle to show helperOnly hint.
+        lock.withLock { mainGranted = true }
+        controller.pollPermission()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.cardItemGrantedStates == [false, true])
+        #expect(controller.cardPhase == .idle)
+
+        // Subsequent helper drag while main app stays granted must remain in .checking.
+        controller.handleDragStarted(itemIndex: 0)
+        controller.handleDragEnded(accepted: true, itemIndex: 0)
+        #expect(controller.cardPhase == .checking)
+        controller.pollPermission()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(controller.cardPhase == .checking)
     }
 }
