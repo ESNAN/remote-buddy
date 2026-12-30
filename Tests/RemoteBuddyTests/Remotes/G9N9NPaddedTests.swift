@@ -149,6 +149,15 @@ struct G9N9NPaddedTests {
         model.synchronizeBTLEServerLogSource()
         #expect(model.btleLogMonitors[profileID] != nil)
         #expect(settings.hidInputMode(for: profileID) == .full)
+
+        let secondary = settings.registerBluetoothRemote(identifier: other, model: .googleStreamerVoiceRemote)
+        model.selectRemoteProfile(secondary)
+        #expect(model.btleLogMonitors[profileID] == nil)
+        #expect(model.btleServerReportLogSource == nil)
+        model.selectRemoteProfileAutomatically(profileID)
+        #expect(model.btleLogMonitors[profileID] != nil)
+        #expect(model.btleServerReportLogSource != nil)
+
         var actions = [ButtonAction]()
         let monitor = HIDRemoteMonitor(settings: settings, enabledFamilies: .allSupported,
             profileID: profileID, targetFingerprint: nil, runtimePermissions: { true },
