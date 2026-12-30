@@ -863,8 +863,12 @@ extension BridgeAppModel {
             return
         }
         synchronizeBTLEServerLogMonitors(targetPeripherals: chromecastPeripherals)
+        let padded = Set(settings.remoteDeviceProfiles.compactMap { profile -> UUID? in
+            guard profile.model == .chromecastVoiceRemote, btleLogMonitors[profile.id] != nil else { return nil }
+            return profile.bluetoothIdentifier
+        })
         if let existing = btleServerReportLogSource {
-            existing.updatePeripherals(chromecastPeripherals)
+            existing.updatePeripherals(chromecastPeripherals, padded: padded)
             startBluetoothLoggingProfileMonitorIfNeeded()
             return
         }
@@ -889,6 +893,7 @@ extension BridgeAppModel {
             }
         )
         btleServerReportLogSource = source
+        source.updatePeripherals(chromecastPeripherals, padded: padded)
         source.start()
         startBluetoothLoggingProfileMonitorIfNeeded()
     }

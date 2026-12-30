@@ -190,6 +190,9 @@ enum BTLEServerReportLog {
     ///   indication since that press, and the release arrives within
     ///   `maxMissingDispatchReleaseWindow`.
     struct Attributor: Sendable {
+        // Only BLE-only G9N9N profiles can consume padded reports.
+        var paddedPeripherals: Set<UUID> = []
+
         static let maxMissingDispatchReleaseWindow: TimeInterval = 10.0
 
         private struct HeldState: Sendable {
@@ -222,6 +225,7 @@ enum BTLEServerReportLog {
             }
             heldByPeripheral = heldByPeripheral.filter { peripheral, held in
                 peripherals.contains(peripheral) &&
+                    (!held.isPadded || paddedPeripherals.contains(peripheral)) &&
                     timestamp >= held.pressedAt &&
                     timestamp - held.pressedAt <= Self.maxMissingDispatchReleaseWindow
             }
@@ -362,6 +366,12 @@ enum BTLEServerReportLog {
                     guard peripherals.contains(matched.peripheral) else {
                         return nil
                     }
+                    // Consume the dispatch but never overwrite a short hold with a
+                    // report that the destination monitor would reject.
+                    if padded && !paddedPeripherals.contains(matched.peripheral) {
+                        onDrop?("padded_report_ineligible", report)
+                        return nil
+                    }
                     let hasOtherActivity = hasConcurrentActivity(fromOtherThan: matched.peripheral, around: timestamp)
                     let hasUnattributedTaint = lastUnattributedReportAt.map {
                         abs(timestamp - $0) <= BTLEServerReportLog.attributionWindow
@@ -496,7 +506,11 @@ enum BTLEServerReportLog {
 
 /// Streams attributed reports from `/usr/bin/log stream`. Callbacks arrive on the main queue.
 final class BTLEServerReportLogSource: @unchecked Sendable {
-    private let targetPeripherals: OSAllocatedUnfairLock<Set<UUID>>
+    private struct Targets: Sendable {
+        let all: Set<UUID>
+        var padded: Set<UUID> = []
+    }
+    private let targetPeripherals: OSAllocatedUnfairLock<Targets>
     private struct StreamState {
         var requested = false
         var id: UUID?
@@ -536,7 +550,7 @@ final class BTLEServerReportLogSource: @unchecked Sendable {
         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         callbackQueue: DispatchQueue = .main
     ) {
-        self.targetPeripherals = OSAllocatedUnfairLock(initialState: peripherals)
+        self.targetPeripherals = OSAllocatedUnfairLock(initialState: Targets(all: peripherals))
         self.diagnosticLogger = diagnosticLogger
         self.callbackQueue = callbackQueue
         self.onReport = onReport
@@ -552,10 +566,10 @@ final class BTLEServerReportLogSource: @unchecked Sendable {
         Self.release(process: process, output: output, readSource: readSource, queue: queue)
     }
 
-    func updatePeripherals(_ peripherals: Set<UUID>) {
+    func updatePeripherals(_ peripherals: Set<UUID>, padded: Set<UUID> = []) {
         let previous = targetPeripherals.withLock { current in
-            let old = current
-            current = peripherals
+            let old = current.all
+            current = Targets(all: peripherals, padded: padded)
             return old
         }
         let hasAddedPeripheral = !peripherals.subtracting(previous).isEmpty
@@ -569,7 +583,7 @@ final class BTLEServerReportLogSource: @unchecked Sendable {
     }
 
     func notifyPeripheralReconnected(_ identifier: UUID) {
-        guard targetPeripherals.withLock({ $0.contains(identifier) }) else { return }
+        guard targetPeripherals.withLock({ $0.all.contains(identifier) }) else { return }
         queue.async { [weak self] in
             self?.resetCircuitAndRelaunchIfOpen()
         }
@@ -769,7 +783,8 @@ final class BTLEServerReportLogSource: @unchecked Sendable {
                       let parsed = BTLEServerReportLog.parse(ndjsonLine: line)
                 else { return }
                 let targets = targetPeripherals.withLock { $0 }
-                guard let event = attributor.accept(parsed, peripherals: targets, onDrop: { reason, report in
+                attributor.paddedPeripherals = targets.padded
+                guard let event = attributor.accept(parsed, peripherals: targets.all, onDrop: { reason, report in
                     let isRelease = report.data.allSatisfy { $0 == 0 }
                     self.diagnosticLogger(
                         "HID BTLE_LOG report_dropped reason=\(reason) id=\(report.reportID) " +

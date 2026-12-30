@@ -45,6 +45,7 @@ struct G9N9NPaddedTests {
 
     @Test func requiresTargetDispatchForBothEdges() {
         var a = Log.Attributor()
+        a.paddedPeripherals = [id]
         #expect(a.accept(report(12, 1), peripherals: [id]) == nil)
         _ = a.accept(.indication(peripheral: other, timestamp: 2), peripherals: [id])
         #expect(a.accept(report(12, 2.001), peripherals: [id]) == nil)
@@ -64,8 +65,23 @@ struct G9N9NPaddedTests {
         #expect(a.accept(report(0, 6.001), peripherals: [id]) == .report(.init(peripheral: id, reportID: 1, data: padded(0))))
     }
 
+    @Test func rejectedPaddedPressCannotReplaceShortHold() {
+        var a = Log.Attributor()
+        func submit(_ data: Data, at time: Double) -> Log.AttributedEvent? {
+            _ = a.accept(.indication(peripheral: id, timestamp: time), peripherals: [id])
+            return a.accept(.report(.init(reportID: 1, data: data), timestamp: time + 0.001), peripherals: [id])
+        }
+        let down = submit(Data([7]), at: 1)
+        #expect(down != nil)
+        let unsupported = submit(padded(12), at: 1.15)
+        #expect(unsupported == nil)
+        let up = submit(Data([0]), at: 1.3)
+        #expect(up == .report(.init(peripheral: id, reportID: 1, data: Data([0]))))
+    }
+
     @Test func releaseCannotCrossFormatsOrAmbiguousDevices() {
         var attribution = Log.Attributor()
+        attribution.paddedPeripherals = [id]
         let shortRelease = Log.Line.report(.init(reportID: 1, data: Data([0, 0])), timestamp: 1.21)
         _ = attribution.accept(.indication(peripheral: id, timestamp: 1), peripherals: [id])
         #expect(attribution.accept(report(7, 1.01), peripherals: [id]) != nil)
@@ -234,6 +250,7 @@ extension G9N9NPaddedTests {
             model.stopBTLEServerLogSource(clearingRedactedObservation: true)
         }
         var attributor = Log.Attributor()
+        attributor.paddedPeripherals = [id]
         func send(_ pressed: Bool, at ms: UInt64) throws {
             clock.advance(to: ms)
             let time = Double(ms) / 1000
