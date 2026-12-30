@@ -735,7 +735,8 @@ extension BridgeAppModel {
             profiles
                 .filter {
                     RemoteCatalog.descriptor(for: $0.model).supportsBluetoothLogKeyRecovery &&
-                        $0.effectiveHIDInputMode == .bluetoothLogRecovery
+                        ($0.effectiveHIDInputMode == .bluetoothLogRecovery ||
+                            (isOnboardingComplete && $0.canTryChromecastLogRecovery(selectedProfileID: selectedProfileID)))
                 }
                 .compactMap(\.bluetoothIdentifier)
         )
@@ -768,6 +769,7 @@ extension BridgeAppModel {
             return .drop(reason: "no_matching_profile")
         }
         let eligible = profile.effectiveHIDInputMode == .bluetoothLogRecovery ||
+            (isOnboardingComplete && profile.canTryChromecastLogRecovery(selectedProfileID: selectedProfileID)) ||
             (!isOnboardingComplete &&
                 RemoteCatalog.descriptor(for: onboardingControlSource)?.supportsBluetoothLogKeyRecovery == true &&
                 profile.id == selectedProfileID)
@@ -907,7 +909,8 @@ extension BridgeAppModel {
         )
         switch dispatchTarget {
         case let .boundMonitor(fingerprint, _):
-            guard let targetMonitor = hidMonitors[fingerprint] else { return }
+            guard attributed.data.count != G9N9NProtocol.paddedLogReportLength,
+                  let targetMonitor = hidMonitors[fingerprint] else { return }
             btleServerLogRedactedObserved = false
             if bluetoothLoggingProfileStatus != .installed {
                 bluetoothLoggingProfileStatus = .installed
@@ -919,7 +922,8 @@ extension BridgeAppModel {
                 targetMonitor.handleBTLEServerLogReport(reportID: attributed.reportID, data: attributed.data)
             }
         case let .btleLogMonitor(profileID, model):
-            guard let targetMonitor = btleLogMonitors[profileID] else { return }
+            guard attributed.data.count != G9N9NProtocol.paddedLogReportLength || model == .chromecastVoiceRemote,
+                  let targetMonitor = btleLogMonitors[profileID] else { return }
             btleServerLogRedactedObserved = false
             if bluetoothLoggingProfileStatus != .installed {
                 bluetoothLoggingProfileStatus = .installed

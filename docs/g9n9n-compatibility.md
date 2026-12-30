@@ -2,7 +2,7 @@
 
 - **身份字段**：对应 App「设置 → 遥控器连接 → 硬件信息」；固件（FW）、软件（SW）、硬件（HW）为三个独立字段，`—` 表示该样本未采集到对应值。
 - **普通键 — `IOHID`**：HID 报告实际长度与描述符声明一致（如 `Report ID 1` 完整 3B），由 macOS 公开系统 HID 直接上送，无需额外配置。
-- **普通键 — `BTLEServer 日志`**：实际报文短于描述符声明（如 `Report ID 1` 实发 1B 或 `Report ID 2` 实发 2B），进入公开 `IOHID` 前即被系统 `BTLEServer` 丢弃；需用户主动开启「蓝牙日志全键兼容」并安装仅限定 `com.apple.bluetooth` 子系统的 `.mobileconfig`（默认关闭），在内存中恢复报文。
+- **普通键 — `BTLEServer 日志`** 在未收到原生按键时，可从日志恢复短报文或 G9N9N 的 8 字节补零报文。此功能默认关闭，需要用户主动开启「蓝牙日志全键兼容」并手动安装仅针对 `com.apple.bluetooth` 子系统的 `.mobileconfig` 描述文件。
 - **语音链路**：全部走 BLE GATT 的 ATVV 协议，与普通键 HID 通道相互独立；按住说话、点按免提（`MIC_OPEN 0x0C`）与长时保活（`MIC_EXTEND 0x0E`）的实际表现取决于具体固件。
 
 ## 一、实测版本总览
@@ -31,6 +31,7 @@
 
 ## 二、协议与实测补充
 
+- **`A0 / 0x0110 / 26.2` 仅有 BLE 连接的样本** 在 macOS 26.5.1（Apple Silicon）上可使用语音键，但系统未注册对应的 `IOHIDDevice`。这与 [#367 的原生 HID 样本](g9n9n-cross-platform-probe-analysis.md) 使用相同的 8 字节 Report ID 1 载荷。首字节为普通键索引，后七字节为零，松开时八字节全零。已完成向导的用户可选中该遥控器，在「遥控器连接」中启用兼容。应用确认首个有效按键后记录接入方式。按下和松开都需要能匹配设备的蓝牙派发记录，日志缺失时可能漏键。
 - **`A3 / 26.5` 长按 15 秒上限对照**：[#370](https://github.com/zfdang/remote-buddy/issues/370) 中两位用户完成四组 `MIC_EXTEND` 对照（不发、每 5s、`0E FF`、`0E 00`），均在 14.77–15.0s 收到设备发出的 `00 02` (`AUDIO_STOP`)。这确认的是**按住说话**路径的固件硬上限，`MIC_EXTEND` 无法续期。
 - **`A3 / 26.5` 点按免提可用（Windows 实测）**：此前判断点按免提不可用，依据是 [#370](https://github.com/zfdang/remote-buddy/issues/370) 中 playback 模式 `MIC_OPEN (0C 00)` 无应答。加入 capture-mode 回退后（macOS [#409](https://github.com/zfdang/remote-buddy/pull/409)、Windows [windows#121](https://github.com/zfdang/remote-buddy-windows/pull/121)），[windows#122](https://github.com/zfdang/remote-buddy-windows/issues/122) 在 Windows 11 / `v26-12-09.353` 实测：短按松手时 `0C 00` 无 `AUDIO_START`，自动回退 `0C 01` 成功开麦，免提持续约 **53.7s** 且第二次点按正常停麦。前提：仅一轮成功样本，并已关闭当前电源计划的 USB 选择性暂停（关闭前一次测试在 8.4s 时 USB 蓝牙适配器掉线，13s 后自动重连）。因此本批次**点按免提可支持较长语音**，但按住说话仍受 ~15s 固件上限约束，且 macOS 端尚无对应复测；需要单次 >15s 的连续按住时仍建议退换已验证的 `A0 / 26.2` 批次。
 - **`A0 / 26.6-GLOBAL` macOS 下 ATVV 掉帧至 ~32 帧/秒**：[#492](https://github.com/zfdang/remote-buddy/issues/492) 在 macOS 27.3（Apple Silicon）上提交了完整 Probe 及退出 Remote Buddy 后的独立 CoreBluetooth 对照实验。该固件普通键为 Report ID `1` 1B 短包（需 `BTLEServer` 日志恢复）；ATVV 协商为 16 kHz / 160B 帧，同步帧 `0A 02` 的大端 16 位帧号按正常 ~50 帧/秒递增（900 ms 增长 47 帧），但在 `ci=12 (LEHID-15ms)` 下主机实收间隔中位数死锁在 ~30.05 ms（长按 102 包 / 3120 ms ≈ 32.37 包/秒，主机 `0C 00` 开麦 71 包 / 2176 ms ≈ 32.17 包/秒），约 1/3 帧丢失导致人声断续失真，不推荐新购。

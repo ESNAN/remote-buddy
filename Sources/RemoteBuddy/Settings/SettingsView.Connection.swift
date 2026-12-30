@@ -45,6 +45,14 @@ extension SettingsView {
                     ForEach(profiles) { profile in
                         connectionDeviceGroup(profile)
                     }
+                    if profiles.contains(where: {
+                        $0.model == .chromecastVoiceRemote && ($0.hidFingerprint == nil || settings.g9n9nBluetoothLogRecoveryEnabled)
+                    }) {
+                        GlassPanel {
+                            G9N9NBluetoothLoggingSection(model: model, settings: settings)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
                 }
             }
         }

@@ -2,10 +2,8 @@ import Darwin
 import Foundation
 import os
 
-/// Some G9N9N hardware/firmware batches send shortened BLE HID reports whose length
-/// is shorter than their HID descriptor expects (for example 0x011B sending 2-byte
-/// report 2 instead of 3 bytes, or FW 26.7 sending 1-byte report 1 instead of 2 bytes).
-/// macOS BTLEServer logs the received payload before dropping it prior to IOHID.
+/// Some G9N9N remotes send short reports (0x011B or FW 26.7) or zero-padded
+/// Report 1 payloads (FW 26.2). BTLEServer can log these even without IOHID.
 ///
 /// When the user explicitly enables this compatibility option and manually installs
 /// the `com.apple.bluetooth` logging configuration profile, this source reads those
@@ -185,7 +183,8 @@ enum BTLEServerReportLog {
     ///
     /// - Interleaved dispatch lines from multiple BLE peripherals within
     ///   `attributionWindow` make the following report ambiguous and are dropped.
-    /// - Dispatch-less all-zero release reports are only accepted when strictly
+    /// - Padded reports require a dispatch for both edges.
+    /// - Other dispatch-less all-zero release reports are only accepted when strictly
     ///   one target remote is held, no other BLE peripheral has emitted any
     ///   indication since that press, and the release arrives within
     ///   `maxMissingDispatchReleaseWindow`.
@@ -197,6 +196,13 @@ enum BTLEServerReportLog {
             var maxLength: Int
             var pressedAt: TimeInterval
             var taintedByOtherPeripheral: Bool
+
+            var isPadded: Bool { maxLength == G9N9NProtocol.paddedLogReportLength }
+
+            func matchesRelease(_ report: Report) -> Bool {
+                guard reportID == report.reportID else { return false }
+                return isPadded ? report.data.count == maxLength : (1...maxLength).contains(report.data.count)
+            }
         }
 
         private var pendingIndications: [(peripheral: UUID, timestamp: TimeInterval)] = []
@@ -298,7 +304,14 @@ enum BTLEServerReportLog {
                     return delta >= -0.005 && delta <= BTLEServerReportLog.attributionWindow
                 }
                 let isRelease = report.data.allSatisfy { $0 == 0 }
-                guard BTLEServerReportLog.isValidG9N9NShortReport(report) else {
+                // Keep the original length until dispatch to a BLE-only Chromecast.
+                // Eight zeroes are also a common keyboard release. Never infer their
+                // sender from held state, nor use a short anonymous release for this format.
+                let padded = report.data.count == G9N9NProtocol.paddedLogReportLength
+                let validPayload = padded
+                    ? G9N9NProtocol.unpadBluetoothLogReport(reportID: report.reportID, data: report.data) != nil
+                    : BTLEServerReportLog.isValidG9N9NShortReport(report)
+                guard validPayload, !padded || !valid.isEmpty else {
                     if valid.count == 1, !peripherals.contains(valid[0].peripheral) {
                         if let removeIndex = pendingIndications.firstIndex(where: {
                             $0.peripheral == valid[0].peripheral && $0.timestamp == valid[0].timestamp
@@ -322,8 +335,7 @@ enum BTLEServerReportLog {
                                 guard peripherals.contains(peripheral),
                                       let held = heldByPeripheral[peripheral]
                                 else { return false }
-                                return held.reportID == report.reportID &&
-                                    (1...held.maxLength).contains(report.data.count)
+                                return held.matchesRelease(report)
                             }
                             if matchingHeldTargets.count == 1, let target = matchingHeldTargets.first {
                                 heldByPeripheral.removeValue(forKey: target)
@@ -356,8 +368,7 @@ enum BTLEServerReportLog {
                     if hasOtherActivity || hasUnattributedTaint {
                         if isRelease,
                            let held = heldByPeripheral[matched.peripheral],
-                           held.reportID == report.reportID,
-                           (1...held.maxLength).contains(report.data.count) {
+                           held.matchesRelease(report) {
                             heldByPeripheral.removeValue(forKey: matched.peripheral)
                             return .report(AttributedReport(
                                 peripheral: matched.peripheral,
@@ -367,6 +378,10 @@ enum BTLEServerReportLog {
                             ))
                         }
                         onDrop?(hasOtherActivity ? "concurrent_peripheral_activity" : "unattributed_report_taint", report)
+                        return nil
+                    }
+                    if isRelease, let held = heldByPeripheral[matched.peripheral], held.isPadded != padded {
+                        onDrop?("release_format_mismatch", report)
                         return nil
                     }
                     track(report, for: matched.peripheral, at: timestamp)
@@ -396,8 +411,7 @@ enum BTLEServerReportLog {
                     onDrop?("tainted_by_other_peripheral", report)
                     return nil
                 }
-                guard held.reportID == report.reportID,
-                      (1...held.maxLength).contains(report.data.count),
+                guard !held.isPadded, held.matchesRelease(report),
                       timestamp >= held.pressedAt,
                       timestamp - held.pressedAt <= Self.maxMissingDispatchReleaseWindow
                 else {
@@ -418,7 +432,8 @@ enum BTLEServerReportLog {
                 heldByPeripheral.removeValue(forKey: peripheral)
             } else {
                 let existing = heldByPeripheral[peripheral]
-                let previousMax = existing?.reportID == report.reportID ? (existing?.maxLength ?? 0) : 0
+                let previousMax = existing?.reportID == report.reportID && existing?.isPadded == false
+                    ? (existing?.maxLength ?? 0) : 0
                 heldByPeripheral[peripheral] = HeldState(
                     reportID: report.reportID,
                     maxLength: max(previousMax, report.data.count),
