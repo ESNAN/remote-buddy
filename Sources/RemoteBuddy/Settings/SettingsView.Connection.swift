@@ -45,9 +45,10 @@ extension SettingsView {
                     ForEach(profiles) { profile in
                         connectionDeviceGroup(profile)
                     }
-                    if profiles.contains(where: {
-                        $0.model == .chromecastVoiceRemote && ($0.hidFingerprint == nil || settings.g9n9nBluetoothLogRecoveryEnabled)
-                    }) {
+                    if Self.showsBluetoothLogRecoverySection(
+                        profiles: profiles,
+                        recoveryEnabled: settings.g9n9nBluetoothLogRecoveryEnabled
+                    ) {
                         GlassPanel {
                             G9N9NBluetoothLoggingSection(model: model, settings: settings)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -600,6 +601,19 @@ extension SettingsView {
         }
     }
 
+    static func showsBluetoothLogRecoverySection(
+        profiles: [RemoteDeviceProfile],
+        recoveryEnabled: Bool
+    ) -> Bool {
+        profiles.contains { profile in
+            guard RemoteCatalog.descriptor(for: profile.model).supportsBluetoothLogKeyRecovery else {
+                return false
+            }
+            return profile.canTryChromecastLogRecovery(selectedProfileID: profile.id) ||
+                profile.effectiveHIDInputMode == .bluetoothLogRecovery ||
+                recoveryEnabled
+        }
+    }
 }
 
 private struct ConnectionActionChipButton: View {

@@ -909,8 +909,11 @@ extension BridgeAppModel {
         )
         switch dispatchTarget {
         case let .boundMonitor(fingerprint, _):
-            guard attributed.data.count != G9N9NProtocol.paddedLogReportLength,
-                  let targetMonitor = hidMonitors[fingerprint] else { return }
+            guard attributed.data.count != G9N9NProtocol.paddedLogReportLength else {
+                AppLogger.shared.write("HID BTLE_LOG report_unrouted reason=padded_report_bound_hid id=\(attributed.reportID)")
+                return
+            }
+            guard let targetMonitor = hidMonitors[fingerprint] else { return }
             btleServerLogRedactedObserved = false
             if bluetoothLoggingProfileStatus != .installed {
                 bluetoothLoggingProfileStatus = .installed
@@ -922,8 +925,14 @@ extension BridgeAppModel {
                 targetMonitor.handleBTLEServerLogReport(reportID: attributed.reportID, data: attributed.data)
             }
         case let .btleLogMonitor(profileID, model):
-            guard attributed.data.count != G9N9NProtocol.paddedLogReportLength || model == .chromecastVoiceRemote,
-                  let targetMonitor = btleLogMonitors[profileID] else { return }
+            guard attributed.data.count != G9N9NProtocol.paddedLogReportLength || model == .chromecastVoiceRemote else {
+                AppLogger.shared.write(
+                    "HID BTLE_LOG report_unrouted reason=padded_report_unsupported_model " +
+                        "id=\(attributed.reportID) model=\(model.rawValue)"
+                )
+                return
+            }
+            guard let targetMonitor = btleLogMonitors[profileID] else { return }
             btleServerLogRedactedObserved = false
             if bluetoothLoggingProfileStatus != .installed {
                 bluetoothLoggingProfileStatus = .installed

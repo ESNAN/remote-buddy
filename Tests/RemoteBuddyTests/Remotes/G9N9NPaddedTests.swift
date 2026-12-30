@@ -295,4 +295,29 @@ extension G9N9NPaddedTests {
         clock.advance(to: 13_600)
         #expect(triggers == [.singleClick, .doubleClick, .longPress])
     }
+
+    @Test func connectionSettingsBluetoothLogCardVisibilityMatchesEligibility() throws {
+        let settings = makeProfile()
+        let unbound = try #require(settings.selectedRemoteProfile)
+        #expect(SettingsView.showsBluetoothLogRecoverySection(profiles: [unbound], recoveryEnabled: false))
+
+        var manualCompatible = unbound
+        manualCompatible.compatibleHIDBinding = .init(identity: .chromecast, fingerprint: "manual")
+        #expect(!SettingsView.showsBluetoothLogRecoverySection(profiles: [manualCompatible], recoveryEnabled: false))
+        #expect(SettingsView.showsBluetoothLogRecoverySection(profiles: [manualCompatible], recoveryEnabled: true))
+
+        var nativeBound = unbound
+        nativeBound.hidFingerprint = "native"
+        #expect(!SettingsView.showsBluetoothLogRecoverySection(profiles: [nativeBound], recoveryEnabled: false))
+        #expect(SettingsView.showsBluetoothLogRecoverySection(profiles: [nativeBound], recoveryEnabled: true))
+
+        // A remote previously confirmed in Bluetooth log recovery stays visible after toggling off.
+        var confirmedRecovery = nativeBound
+        confirmedRecovery.hidInputMode = .bluetoothLogRecovery
+        #expect(SettingsView.showsBluetoothLogRecoverySection(profiles: [confirmedRecovery], recoveryEnabled: false))
+
+        var xiaomi = unbound
+        xiaomi.model = .rc003
+        #expect(!SettingsView.showsBluetoothLogRecoverySection(profiles: [xiaomi], recoveryEnabled: true))
+    }
 }
