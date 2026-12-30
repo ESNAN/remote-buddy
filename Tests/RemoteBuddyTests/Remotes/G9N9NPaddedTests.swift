@@ -316,25 +316,32 @@ extension G9N9NPaddedTests {
     @Test func connectionSettingsBluetoothLogCardVisibilityMatchesEligibility() throws {
         let settings = makeProfile()
         let unbound = try #require(settings.selectedRemoteProfile)
-        #expect(SettingsView.showsBluetoothLogRecoverySection(profiles: [unbound], recoveryEnabled: false))
+        #expect(SettingsView.showsBluetoothLogRecoverySection(profiles: [unbound], selectedProfileID: unbound.id, recoveryEnabled: false))
+
+        #expect(!SettingsView.showsBluetoothLogRecoverySection(
+            profiles: [unbound], selectedProfileID: other, recoveryEnabled: false
+        ))
+        #expect(SettingsView.showsBluetoothLogRecoverySection(
+            profiles: [unbound], selectedProfileID: other, recoveryEnabled: true
+        ))
 
         var manualCompatible = unbound
         manualCompatible.compatibleHIDBinding = .init(identity: .chromecast, fingerprint: "manual")
-        #expect(!SettingsView.showsBluetoothLogRecoverySection(profiles: [manualCompatible], recoveryEnabled: false))
-        #expect(SettingsView.showsBluetoothLogRecoverySection(profiles: [manualCompatible], recoveryEnabled: true))
+        #expect(!SettingsView.showsBluetoothLogRecoverySection(profiles: [manualCompatible], selectedProfileID: unbound.id, recoveryEnabled: false))
+        #expect(SettingsView.showsBluetoothLogRecoverySection(profiles: [manualCompatible], selectedProfileID: unbound.id, recoveryEnabled: true))
 
         var nativeBound = unbound
         nativeBound.hidFingerprint = "native"
-        #expect(!SettingsView.showsBluetoothLogRecoverySection(profiles: [nativeBound], recoveryEnabled: false))
-        #expect(SettingsView.showsBluetoothLogRecoverySection(profiles: [nativeBound], recoveryEnabled: true))
+        #expect(!SettingsView.showsBluetoothLogRecoverySection(profiles: [nativeBound], selectedProfileID: unbound.id, recoveryEnabled: false))
+        #expect(SettingsView.showsBluetoothLogRecoverySection(profiles: [nativeBound], selectedProfileID: unbound.id, recoveryEnabled: true))
 
         // A remote previously confirmed in Bluetooth log recovery stays visible after toggling off.
         var confirmedRecovery = nativeBound
         confirmedRecovery.hidInputMode = .bluetoothLogRecovery
-        #expect(SettingsView.showsBluetoothLogRecoverySection(profiles: [confirmedRecovery], recoveryEnabled: false))
+        #expect(SettingsView.showsBluetoothLogRecoverySection(profiles: [confirmedRecovery], selectedProfileID: unbound.id, recoveryEnabled: false))
 
         var xiaomi = unbound
         xiaomi.model = .rc003
-        #expect(!SettingsView.showsBluetoothLogRecoverySection(profiles: [xiaomi], recoveryEnabled: true))
+        #expect(!SettingsView.showsBluetoothLogRecoverySection(profiles: [xiaomi], selectedProfileID: unbound.id, recoveryEnabled: true))
     }
 }

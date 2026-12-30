@@ -47,6 +47,7 @@ extension SettingsView {
                     }
                     if Self.showsBluetoothLogRecoverySection(
                         profiles: profiles,
+                        selectedProfileID: settings.selectedRemoteProfileID,
                         recoveryEnabled: settings.g9n9nBluetoothLogRecoveryEnabled
                     ) {
                         GlassPanel {
@@ -603,13 +604,14 @@ extension SettingsView {
 
     static func showsBluetoothLogRecoverySection(
         profiles: [RemoteDeviceProfile],
+        selectedProfileID: UUID?,
         recoveryEnabled: Bool
     ) -> Bool {
         profiles.contains { profile in
             guard RemoteCatalog.descriptor(for: profile.model).supportsBluetoothLogKeyRecovery else {
                 return false
             }
-            return profile.canTryChromecastLogRecovery(selectedProfileID: profile.id) ||
+            return profile.canTryChromecastLogRecovery(selectedProfileID: selectedProfileID) ||
                 profile.effectiveHIDInputMode == .bluetoothLogRecovery ||
                 recoveryEnabled
         }
