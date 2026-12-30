@@ -121,11 +121,30 @@
     if (statusNote) statusNote.hidden = true;
   }
 
+  function renderWindowsLinks(pkg, platform, meta, actions, websiteBaseUrl) {
+    var size = formatBytes(pkg.size);
+    var href = websiteBaseUrl + encodeURIComponent(pkg.name);
+    meta.innerHTML =
+      '<span><code>' + escapeHtml(pkg.name) + '</code></span>' +
+      (size ? '<span>' + escapeHtml(size) + '</span>' : '') +
+      '<span>' + escapeHtml(platform) + '</span>';
+    actions.innerHTML =
+      '<a class="button primary" href="' + escapeHtml(href) + '" download>' +
+        (english ? 'Download from Website ↓' : '从官网下载 ↓') +
+      '</a>' +
+      '<a class="button secondary" href="https://github.com/zfdang/remote-buddy-windows/releases" target="_blank" rel="noopener">' +
+        (english ? 'GitHub Releases ↗' : '前往 GitHub Releases ↗') +
+      '</a>';
+  }
+
   function renderWindowsPackage(manifest, websiteBaseUrl) {
     var tag = manifest && manifest.tag;
-    var pkg = manifest && manifest.packages && manifest.packages.x64;
-    if (!tag || !pkg || !pkg.name) {
-      throw new Error('Incomplete Windows download manifest');
+    var packages = manifest && manifest.packages;
+    var prefix = 'Remote_Buddy_Windows_' + tag + '_';
+    if (!/^v\d+-\d+-\d+\.\d+$/.test(tag) || !packages ||
+        !packages.x64 || packages.x64.name !== prefix + 'x64.zip' ||
+        ('arm64' in packages && (!packages.arm64 || packages.arm64.name !== prefix + 'arm64.zip'))) {
+      throw new Error('Invalid Windows download manifest');
     }
 
     if (winTagBadge) {
@@ -137,25 +156,16 @@
       winNavVersion.hidden = false;
     }
 
-    var sizeText = formatBytes(pkg.size);
-    if (winMeta) {
-      winMeta.innerHTML =
-        '<span><code>' + escapeHtml(pkg.name) + '</code></span>' +
-        (sizeText ? '<span>' + escapeHtml(sizeText) + '</span>' : '') +
-        '<span>x64 · .zip · Windows 10 / 11</span>';
+    renderWindowsLinks(packages.x64, 'x64 · .zip · Windows 10 / 11', winMeta, winActions, websiteBaseUrl);
+    var armCard = document.getElementById('windows-arm64-card');
+    var armBadge = document.getElementById('windows-arm64-badge');
+    if (armCard && packages.arm64) {
+      renderWindowsLinks(packages.arm64, 'ARM64 · .zip · Windows 11',
+        document.getElementById('windows-arm64-meta'),
+        document.getElementById('windows-arm64-actions'), websiteBaseUrl);
     }
-
-    if (winActions) {
-      var websiteHref = (websiteBaseUrl || '') + encodeURIComponent(pkg.name);
-      var githubHref = 'https://github.com/zfdang/remote-buddy-windows/releases';
-      winActions.innerHTML =
-        '<a class="button primary" href="' + escapeHtml(websiteHref) + '" download>' +
-          (english ? 'Download from Website ↓' : '从官网下载 ↓') +
-        '</a>' +
-        '<a class="button secondary" href="' + escapeHtml(githubHref) + '" target="_blank" rel="noopener">' +
-          (english ? 'GitHub Releases ↗' : '前往 GitHub Releases ↗') +
-        '</a>';
-    }
+    if (armCard) armCard.hidden = !packages.arm64;
+    if (armBadge) armBadge.hidden = !packages.arm64;
   }
 
   detectPlatformHint();
