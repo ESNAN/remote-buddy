@@ -48,6 +48,7 @@
       <table class="devices-table">
         <thead>
           <tr>
+            <th scope="col">Variant</th>
             <th scope="col">VID:PID / HID</th>
             <th scope="col">Model / FW / SW / HW</th>
             <th scope="col">Detected Signature (IOHID / BTLEServer Format)</th>
@@ -60,8 +61,10 @@
           </tr>
         </thead>
         <tbody>
+          <tr class="device-group-row"><th colspan="10" scope="colgroup">Group 1 · <code>18D1:9450</code> / <code>HID 0x0110</code> / <code>A0</code> / <code>FW 26.2</code> (same reported fields; split by IOHID registration &amp; report behavior)</th></tr>
           <tr>
-            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></th>
+            <th scope="row"><strong>V1a</strong></th>
+            <td><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></td>
             <td><code>A0</code> / <code>26.2</code> / <code>26.2</code> / <code>PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code> / <code>Chromecast Remote</code></span></td>
             <td><code>IOHID</code> registered (3B descriptor); Report ID <code>1</code> full 3B (direct)</td>
             <td><span class="device-status is-supported">IOHID (14 keys)</span></td>
@@ -72,62 +75,21 @@
             <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/367">#367</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy-windows/issues/98">windows#98</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/blob/main/docs/g9n9n-hardware-debugging.md">Capture log</a></td>
           </tr>
           <tr>
-            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></th>
+            <th scope="row"><strong>V1b</strong></th>
+            <td><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></td>
             <td><code>A0</code> / <code>26.2</code> / <code>—</code> / <code>—</code><br><span class="device-model-code"><code>Google Inc.</code> / <code>Chromecast Remote</code></span></td>
             <td><strong>No <code>IOHIDDevice</code></strong> (BLE-only); <code>BTLEServer</code> log Report ID <code>1</code> <strong>8B zero-padded</strong> (key byte + 7×<code>00</code>)</td>
             <td><span class="device-status is-supported">BTLEServer Log (14 keys)</span></td>
             <td>Supported</td>
             <td>Untested</td>
             <td>Untested</td>
-            <td>Observed on macOS 26.5.1 (Apple Silicon) as BLE-only with no <code>IOHIDDevice</code>; shares <code>A0 / 26.2</code> and the 8B ATT payload with #367 (e.g., Vol+ <code>0C 00 00 00 00 00 00 00</code>, release all-zero), but ordinary keys require <code>BTLEServer</code> log recovery.</td>
+            <td>Observed on macOS 26.5.1 (Apple Silicon) as BLE-only with no <code>IOHIDDevice</code>; shares <code>A0 / 26.2</code> and the 8B ATT payload with <code>V1a</code> (e.g., Vol+ <code>0C 00 00 00 00 00 00 00</code>, release all-zero), but ordinary keys require <code>BTLEServer</code> log recovery.</td>
             <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/369">#369</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/pull/602">PR #602</a></td>
           </tr>
+          <tr class="device-group-row"><th colspan="10" scope="colgroup">Group 2 · <code>18D1:9450</code> / <code>HID 0x0110</code> / <code>A0</code> / <code>FW 26.6</code></th></tr>
           <tr>
-            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></th>
-            <td><code>A3</code> / <code>26.5</code> / <code>26.5-GLOBAL</code> / <code>CR PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code></span></td>
-            <td><code>IOHID</code> registered; Report ID <code>1</code> indexed format (direct)</td>
-            <td><span class="device-status is-supported">IOHID (single keys reported)</span></td>
-            <td>Supported (<strong>~15s</strong> cap)</td>
-            <td><span class="device-status is-supported">Supported</span> (needs capture-mode <code>0C 01</code> fallback)</td>
-            <td>Hold <strong>~15s</strong> (14.77–15.0s); tap-to-toggle <strong>53.7s</strong> (single Windows sample)</td>
-            <td>Indexed Report ID <code>1</code>; hold ends with <code>00 02</code> at ~15s and <code>MIC_EXTEND</code> is ignored; on tap, playback <code>0C 00</code> gets no <code>AUDIO_START</code>, falling back to capture <code>0C 01</code> opens the mic (disable USB selective suspend).</td>
-            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/370">#370</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy-windows/issues/122">windows#122</a></td>
-          </tr>
-          <tr>
-            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></th>
-            <td><code>A3</code> / <code>26.0</code> / <code>—</code> / <code>CR PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code> / <code>Chromecast Remote</code></span></td>
-            <td>No single-key <code>IOHID</code> (3B descriptor); Report ID <code>1</code> <strong>1B short</strong> (<code>attr=0x0046</code>: <code>0A</code>/<code>00</code>)</td>
-            <td><span class="device-status is-supported">BTLEServer Log / Windows Frida Hook (historical capture tested <code>home</code>)</span></td>
-            <td>Supported</td>
-            <td>Supported</td>
-            <td>Untested</td>
-            <td>Historical capture <code>attr=0x0046</code> 1B <code>home</code> (<code>0A</code>/<code>00</code>); 16 kHz / 240B frames; tap skips <code>0x08</code> and emits <code>04 03 02 &lt;sid&gt; → 00 02</code> directly.</td>
-            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy-windows/issues/118">windows#118</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/pull/402">PR #402</a></td>
-          </tr>
-          <tr>
-            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></th>
-            <td><code>—</code> / <code>26.0</code> / <code>—</code> / <code>CR PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code> / <code>Chromecast Remote</code></span></td>
-            <td><code>IOHID</code> registered (<code>MaxInputReportSize=3B</code>, single keys dropped); <code>BTLEServer</code> log recovery (raw BLE uncaptured)</td>
-            <td><span class="device-status is-supported">BTLEServer Log (14 keys)</span></td>
-            <td>Supported</td>
-            <td>Supported</td>
-            <td>Untested</td>
-            <td><code>MaxInputReportSize=3B</code>; single-key events do not reach public <code>IOHID</code> (raw BLE trace pending).</td>
-            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/256">#256</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/blob/main/docs/g9n9n-hardware-debugging.md">Debug notes</a></td>
-          </tr>
-          <tr>
-            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>—</code></span></th>
-            <td><code>A0</code> / <code>26.7</code> / <code>—</code> / <code>—</code><br><span class="device-model-code"><code>Google Inc.</code></span></td>
-            <td><code>IOHID</code> registered (3B descriptor, single keys dropped); <code>BTLEServer</code> log Report ID <code>1</code> <strong>1B short</strong> (<code>03</code>/<code>00</code>)</td>
-            <td><span class="device-status is-supported">BTLEServer Log (14 keys)</span></td>
-            <td>Supported</td>
-            <td>Supported</td>
-            <td>Untested</td>
-            <td>Report ID <code>1</code> declares 3B; single press/release emits 1B (<code>03</code>/<code>00</code>) dropped by <code>BTLEServer</code>.</td>
-            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/blob/main/docs/g9n9n-hardware-debugging.md">PacketLogger capture</a></td>
-          </tr>
-          <tr>
-            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></th>
+            <th scope="row"><strong>V2</strong></th>
+            <td><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></td>
             <td><code>A0</code> / <code>26.6</code> / <code>26.6-GLOBAL</code> / <code>PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code> / <code>Chromecast Remote</code></span></td>
             <td><code>IOHID</code> registered (3B descriptor, single keys dropped); <code>BTLEServer</code> log Report ID <code>1</code> <strong>1B short</strong></td>
             <td><span class="device-status is-supported">BTLEServer Log (12 keys tested)</span></td>
@@ -137,8 +99,10 @@
             <td>Report ID <code>1</code> declares 3B, sends 1B short reports; ATVV v1.0 16 kHz / 160B frames, <code>0A 02</code> sync frame counter advances at ~50 fps, but under macOS <code>ci=12 (15ms)</code> notifications stall at ~30.05 ms (~32–33 fps), causing choppy/distorted audio; reproduced in standalone CoreBluetooth client (not recommended).</td>
             <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/492">#492</a></td>
           </tr>
+          <tr class="device-group-row"><th colspan="10" scope="colgroup">Group 3 · <code>18D1:9450</code> / <code>HID 0x0110</code> (or <code>—</code>) / <code>A0</code> / <code>FW 26.7</code> (same reported fields; split by tap-to-toggle &amp; platform behavior)</th></tr>
           <tr>
-            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></th>
+            <th scope="row"><strong>V3a</strong></th>
+            <td><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></td>
             <td><code>A0</code> / <code>26.7</code> / <code>26.7-GLOBAL</code> / <code>PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code> / <code>Chromecast Remote</code></span></td>
             <td><code>IOHID</code> registered (single keys dropped); <code>BTLEServer</code> log Report ID <code>1</code> <strong>1B short</strong> (macOS sample)</td>
             <td><span class="device-status is-supported">BTLEServer Log (14 keys)</span></td>
@@ -149,7 +113,8 @@
             <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/551">#551</a></td>
           </tr>
           <tr>
-            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></th>
+            <th scope="row"><strong>V3b</strong></th>
+            <td><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></td>
             <td><code>A0</code> / <code>26.7</code> / <code>26.7-GLOBAL</code> / <code>PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code> / <code>Chromecast Remote</code></span></td>
             <td>Windows sample (macOS <code>IOHID</code> untested); ETW / Frida <strong>1B short</strong> (<code>attr=0x0046</code>)</td>
             <td><span class="device-status is-supported">Windows Frida Hook (historical capture: 1B short reports, <code>attr=0x0046</code>)</span></td>
@@ -160,7 +125,59 @@
             <td><a class="text-link" href="https://github.com/zfdang/remote-buddy-windows/issues/169">windows#169</a></td>
           </tr>
           <tr>
-            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x011B</code></span></th>
+            <th scope="row"><strong>V3c</strong></th>
+            <td><code>18D1:9450</code><br><span class="device-model-code">HID <code>—</code></span></td>
+            <td><code>A0</code> / <code>26.7</code> / <code>—</code> / <code>—</code><br><span class="device-model-code"><code>Google Inc.</code></span></td>
+            <td><code>IOHID</code> registered (3B descriptor, single keys dropped); <code>BTLEServer</code> log Report ID <code>1</code> <strong>1B short</strong> (<code>03</code>/<code>00</code>)</td>
+            <td><span class="device-status is-supported">BTLEServer Log (14 keys)</span></td>
+            <td>Supported</td>
+            <td>Supported</td>
+            <td>Untested</td>
+            <td>Report ID <code>1</code> declares 3B; single press/release emits 1B (<code>03</code>/<code>00</code>) dropped by <code>BTLEServer</code> (early capture without <code>HID</code>/<code>SW</code>/<code>HW</code>).</td>
+            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/blob/main/docs/g9n9n-hardware-debugging.md">PacketLogger capture</a></td>
+          </tr>
+          <tr class="device-group-row"><th colspan="10" scope="colgroup">Group 4 · <code>18D1:9450</code> / <code>HID 0x0110</code> / <code>A3</code> (or <code>—</code>) / <code>FW 26.0</code> / <code>CR PVT/MP</code></th></tr>
+          <tr>
+            <th scope="row"><strong>V4a</strong></th>
+            <td><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></td>
+            <td><code>A3</code> / <code>26.0</code> / <code>—</code> / <code>CR PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code> / <code>Chromecast Remote</code></span></td>
+            <td>No single-key <code>IOHID</code> (3B descriptor); Report ID <code>1</code> <strong>1B short</strong> (<code>attr=0x0046</code>: <code>0A</code>/<code>00</code>)</td>
+            <td><span class="device-status is-supported">BTLEServer Log / Windows Frida Hook (historical capture tested <code>home</code>)</span></td>
+            <td>Supported</td>
+            <td>Supported</td>
+            <td>Untested</td>
+            <td>Historical capture <code>attr=0x0046</code> 1B <code>home</code> (<code>0A</code>/<code>00</code>); 16 kHz / 240B frames; tap skips <code>0x08</code> and emits <code>04 03 02 &lt;sid&gt; → 00 02</code> directly.</td>
+            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy-windows/issues/118">windows#118</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/pull/402">PR #402</a></td>
+          </tr>
+          <tr>
+            <th scope="row"><strong>V4b</strong></th>
+            <td><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></td>
+            <td><code>—</code> / <code>26.0</code> / <code>—</code> / <code>CR PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code> / <code>Chromecast Remote</code></span></td>
+            <td><code>IOHID</code> registered (<code>MaxInputReportSize=3B</code>, single keys dropped); <code>BTLEServer</code> log recovery (raw BLE uncaptured)</td>
+            <td><span class="device-status is-supported">BTLEServer Log (14 keys)</span></td>
+            <td>Supported</td>
+            <td>Supported</td>
+            <td>Untested</td>
+            <td><code>MaxInputReportSize=3B</code>; single-key events do not reach public <code>IOHID</code> (raw BLE trace pending to confirm whether identical to <code>V4a</code>).</td>
+            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/256">#256</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/blob/main/docs/g9n9n-hardware-debugging.md">Debug notes</a></td>
+          </tr>
+          <tr class="device-group-row"><th colspan="10" scope="colgroup">Group 5 · <code>18D1:9450</code> / <code>HID 0x0110</code> / <code>A3</code> / <code>FW 26.5</code></th></tr>
+          <tr>
+            <th scope="row"><strong>V5</strong></th>
+            <td><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></td>
+            <td><code>A3</code> / <code>26.5</code> / <code>26.5-GLOBAL</code> / <code>CR PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code></span></td>
+            <td><code>IOHID</code> registered; Report ID <code>1</code> indexed format (direct)</td>
+            <td><span class="device-status is-supported">IOHID (single keys reported)</span></td>
+            <td>Supported (<strong>~15s</strong> cap)</td>
+            <td><span class="device-status is-supported">Supported</span> (needs capture-mode <code>0C 01</code> fallback)</td>
+            <td>Hold <strong>~15s</strong> (14.77–15.0s); tap-to-toggle <strong>53.7s</strong> (single Windows sample)</td>
+            <td>Indexed Report ID <code>1</code>; hold ends with <code>00 02</code> at ~15s and <code>MIC_EXTEND</code> is ignored; on tap, playback <code>0C 00</code> gets no <code>AUDIO_START</code>, falling back to capture <code>0C 01</code> opens the mic (disable USB selective suspend).</td>
+            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/370">#370</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy-windows/issues/122">windows#122</a></td>
+          </tr>
+          <tr class="device-group-row"><th colspan="10" scope="colgroup">Group 6 · <code>18D1:9450</code> / <code>HID 0x011B</code> (or <code>—</code>) / <code>FW 0.0.1</code></th></tr>
+          <tr>
+            <th scope="row"><strong>V6a</strong></th>
+            <td><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x011B</code></span></td>
             <td><code>HID_MOUSE</code> / <code>0.0.1</code> / <code>0.0.1</code> / <code>CR PVT/MP0.0.1</code><br><span class="device-model-code"><code>zhuhai_jieli</code></span></td>
             <td><code>IOHID</code> registered (3B descriptor, keys dropped); <code>BTLEServer</code> log Report ID <code>2</code> <strong>2B LE</strong> (<code>42 00</code>/<code>00 00</code>)</td>
             <td><span class="device-status is-supported">BTLEServer Log (14 keys)</span></td>
@@ -171,7 +188,8 @@
             <td><a class="text-link" href="https://github.com/brightac/remote-buddy/issues/7">brightac#7</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/280">#280</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/377">#377</a></td>
           </tr>
           <tr>
-            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>—</code></span></th>
+            <th scope="row"><strong>V6b</strong></th>
+            <td><code>18D1:9450</code><br><span class="device-model-code">HID <code>—</code></span></td>
             <td><code>—</code> / <code>0.0.1</code> / <code>—</code> / <code>—</code><br><span class="device-model-code"><code>Chromecast Remote</code></span></td>
             <td>Unrecorded (Device Summary only; missing <code>IOHID</code> and <code>BTLEServer</code> logs)</td>
             <td>probe 12 keys (path unrecorded)</td>
@@ -181,8 +199,10 @@
             <td>16 kHz (<code>0x02</code>); Device Summary only, missing <code>2A24</code>, HID version, and full logs.</td>
             <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/378">#378</a></td>
           </tr>
+          <tr class="device-group-row"><th colspan="10" scope="colgroup">Group 7 · <code>18D1:9451</code> / <code>HID 0x0105</code> / <code>ZTKA-IR57</code> / <code>FW V3.4.2.1</code></th></tr>
           <tr>
-            <th scope="row"><code>18D1:9451</code><br><span class="device-model-code">HID <code>0x0105</code></span></th>
+            <th scope="row"><strong>V7</strong></th>
+            <td><code>18D1:9451</code><br><span class="device-model-code">HID <code>0x0105</code></span></td>
             <td><code>ZTKA-IR57</code> / <code>V3.4.2.1</code> / <code>V1.04</code> / <code>PVT</code><br><span class="device-model-code"><code>Google TV Remote</code></span></td>
             <td><strong>No public <code>IOHIDDevice</code></strong>; <code>BTLEServer</code> log Report ID <code>2</code> (<strong>2B compact</strong> <code>01</code>–<code>0D</code>) + ID <code>1</code> (<strong>6B volume</strong>)</td>
             <td><span class="device-status is-supported">BTLEServer Log (14 keys)</span></td>
